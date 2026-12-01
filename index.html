@@ -329,6 +329,30 @@
   }
   #toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
 
+  /* 発見の吹き出し：主人公が喋ったように、左上のスペース（上部HUDの下）に白い吹き出しで出す。
+     以前は発見も汎用トーストで出しており、横画面では左下に寄せていたため、
+     スティックを操作する指で隠れてしまった。左上なら指にもキャラにも被らない。 */
+  #discoverBubble{
+    position:absolute; z-index:41; left:calc(10px + env(safe-area-inset-left)); top:96px;
+    max-width:min(76vw, 330px); pointer-events:none;
+    background:#fffdf6; color:var(--ink); border-radius:16px;
+    padding:9px 14px 8px; box-shadow:0 4px 12px rgba(46,70,48,.35);
+    opacity:0; transform:scale(.8) translateY(-4px); transform-origin:12% 0;
+    transition:opacity .18s, transform .22s cubic-bezier(.2,1.6,.4,1);
+  }
+  #discoverBubble::after{
+    content:""; position:absolute; left:26px; bottom:-7px; width:14px; height:14px;
+    background:#fffdf6; transform:rotate(45deg); border-radius:0 0 3px 0;
+    box-shadow:3px 3px 5px rgba(46,70,48,.18);
+  }
+  #discoverBubble.show{ opacity:1; transform:scale(1) translateY(0); }
+  #discoverBubble .dMain{ display:block; font-weight:900; font-size:16px; line-height:1.35; }
+  #discoverBubble .dSub{ display:block; font-weight:700; font-size:11.5px; color:var(--ink-soft); line-height:1.35; margin-top:1px; }
+  @media (prefers-reduced-motion: reduce){
+    #discoverBubble{ transition:opacity .18s; transform:none; }
+    #discoverBubble.show{ transform:none; }
+  }
+
   /* ============ モーダル（固定ヘッダー＋中だけスクロール） ============ */
   .modal{
     position:fixed; inset:0; z-index:80; display:none;
@@ -519,7 +543,7 @@
   <div class="hud" id="hudLeft">
     <span class="pill" id="pillDex">図鑑 0/45</span>
     <span class="pill" id="pillFriend"><span class="heart">♥</span> なかよし 0匹</span>
-    <span class="pill" id="pillSnack"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13.9a8 6.4 0 0 0 16 0Z" fill="#f6a8c1"/><path d="M4 11.1a8 7 0 0 1 16 0Z" fill="#f6a8c1"/><rect x="3.9" y="11.45" width="16.2" height="2.15" rx="1.07" fill="#fff3d6"/><ellipse cx="9" cy="7.6" rx="3.1" ry="1.5" fill="#ffffff" opacity="0.35"/></svg> おやつ ×3</span>
+    <span class="pill" id="pillSnack"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13.9a8 6.4 0 0 0 16 0Z" fill="#f6a8c1"/><path d="M4 11.1a8 7 0 0 1 16 0Z" fill="#f6a8c1"/><rect x="3.9" y="11.45" width="16.2" height="2.15" rx="1.07" fill="#fff3d6"/><ellipse cx="9" cy="7.6" rx="3.1" ry="1.5" fill="#ffffff" opacity="0.35"/></svg> おやつ ×5</span>
     <span class="pill stage" id="pillStage">はじまりの原っぱ 0/10</span>
     <span class="pill dark" id="pillNight">☀ 昼（夜まで あと約3分）</span>
     <span class="pill mission" id="pillMission">今日のミッション</span>
@@ -559,13 +583,14 @@
     <div id="talkName" style="display:none"><span id="talkNameText">むぎ</span><span class="hearts" id="talkHearts"></span><span class="fav" id="talkFav"></span></div>
     <div id="talkActions" style="display:none">
       <button class="actBtn" id="petBtn" type="button">✋ なでる</button>
-      <button class="actBtn" id="feedBtn" type="button"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13.9a8 6.4 0 0 0 16 0Z" fill="#f6a8c1"/><path d="M4 11.1a8 7 0 0 1 16 0Z" fill="#f6a8c1"/><rect x="3.9" y="11.45" width="16.2" height="2.15" rx="1.07" fill="#fff3d6"/><ellipse cx="9" cy="7.6" rx="3.1" ry="1.5" fill="#ffffff" opacity="0.35"/></svg> おやつ<span class="badge" id="feedBadge">3</span></button>
+      <button class="actBtn" id="feedBtn" type="button"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13.9a8 6.4 0 0 0 16 0Z" fill="#f6a8c1"/><path d="M4 11.1a8 7 0 0 1 16 0Z" fill="#f6a8c1"/><rect x="3.9" y="11.45" width="16.2" height="2.15" rx="1.07" fill="#fff3d6"/><ellipse cx="9" cy="7.6" rx="3.1" ry="1.5" fill="#ffffff" opacity="0.35"/></svg> おやつ<span class="badge" id="feedBadge">5</span></button>
       <button class="actBtn" id="playBtn" type="button">✦ あそぶ</button>
       <button id="followBtn" type="button">ついてくる</button>
     </div>
   </div>
 
   <div id="toast"></div>
+  <div id="discoverBubble"><span class="dMain" id="discoverMain"></span><span class="dSub" id="discoverSub"></span></div>
 </div>
 
 <!-- ================= 図鑑 ================= -->
@@ -612,7 +637,7 @@
       <ul class="howtoList">
         <li><b>移動</b>：画面を触って、そのまま指を動かすとスティックが出るよ。パソコンでは矢印キー／WASDでも歩けるよ</li>
         <li><b>なでる・おやつ・あそぶ</b>：むぎ に近づいて、下のボタンを押そう。好きな遊びだと なかよし度が ぐんと上がるよ</li>
-        <li><b>おやつ</b>：ピンクのマカロン。原っぱに落ちているのを拾ったり、今日のミッションをクリアすると もらえるよ</li>
+        <li><b>おやつ</b>：ピンクのマカロン。近くの原っぱに落ちているのを拾ったり、新しい むぎ を発見したり、今日のミッションをクリアすると もらえるよ</li>
         <li><b>ダッシュ</b>：ボタンを押している間、速く走れるよ</li>
         <li><b>しのび足</b>：水色のボタン。ゆっくり歩けて、体が少し透けて足元に青い波紋が出るよ。臆病な むぎ も逃げなくなるよ</li>
         <li><b>夜</b>：ゲームの1日は約5分。約3分たつと夜になって、夜だけ出てくる むぎ もいるよ。左上に「夜まで あと約○分」が出るよ</li>
@@ -720,7 +745,7 @@ function dateSeed(s){ let h=2166136261; for(let i=0;i<s.length;i++){ h^=s.charCo
 /* ================= セーブ（このページを開いている間だけ保持） ================= */
 function freshSave(){
   const f = {}; for(const m of MUGIS) f[m.id] = { friendship:0, pets:0, feeds:0, plays:0 };
-  return { friendship:f, met:[], followingId:null, snacks:3,
+  return { friendship:f, met:[], followingId:null, snacks:5,
     stats:{pets:0,feeds:0,plays:0,steps:0}, stage:1, unlockedStage:1, clearedStages:[],
     daily:null, titles:[], dailyDone:0, music:true, muted:false, photoUnlocked:false };
 }
@@ -1079,6 +1104,23 @@ function toast(msg, ms){
   }
   clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove("show"), ms||2400);
 }
+/* 発見表示は専用の吹き出し（左上）に出す。汎用トーストは他の通知用に残す。 */
+let discoverTimer = null;
+function placeDiscoverBubble(){
+  const b = $("discoverBubble"); if(!b) return;
+  const wrap = $("gameWrap").getBoundingClientRect();
+  const l = $("hudLeft").getBoundingClientRect();
+  b.style.top = Math.max(6, l.bottom - wrap.top + 10) + "px";
+}
+function showDiscover(e){
+  const b = $("discoverBubble"); if(!b) return;
+  $("discoverMain").textContent = "あっ、「" + e.def.name + "」だ！ はっけん！";
+  $("discoverSub").textContent = e.def.homeLabel + " の むぎ ／ 発見ボーナス おやつ+1";
+  placeDiscoverBubble();
+  b.classList.remove("show"); void b.offsetWidth; b.classList.add("show");
+  clearTimeout(discoverTimer);
+  discoverTimer = setTimeout(()=>b.classList.remove("show"), 3200);
+}
 
 /* ---- むぎ の模様レイアウト（seed から決定的に生成） ---- */
 const patchCache = new Map();
@@ -1412,9 +1454,9 @@ function drawKidPortrait(c){
 /* ================= ステージ構築 ================= */
 let stageId = 1, theme = null, groundCv = null;
 let trees = [], rocks = [], bushes = [], entities = [], pickups = [], particles = [], confetti = [];
-let pickupTimer = 8;
+let pickupTimer = 3;
 const player = { x:1400, y:1200, face:1, dir:"down", moving:false, walkPhase:0, speedNow:0, sneak:false };
-let camX = 0, camY = 0, gameTime = 0, started = false;
+let camX = 0, camY = 0, camSnap = true, gameTime = 0, started = false;
 let targetId = null, interactCd = 0, puffTimer = 0, stepSndTimer = 0, bondTimer = 20, sparkleTimer = 1;
 let talkBarH = 0; // 会話バーの実高さ（カメラの逃がし量計算に使う）
 
@@ -1527,6 +1569,7 @@ function buildStage(id){
   }
   player.x = theme.spawn.x; player.y = theme.spawn.y;
   player.moving = false; player.speedNow = 0;
+  camSnap = true; // ステージ移動時はカメラを即時合わせ（平滑化で滑らせない）
   targetId = null;
   refreshHUD(); updateTalkBar(); updateGoldBanner();
 }
@@ -1559,8 +1602,9 @@ function hearts(x, y, n){
 function discover(e){
   if(save.met.includes(e.def.id)) return;
   save.met.push(e.def.id);
+  save.snacks = Math.min(999, save.snacks + 1); // 発見ボーナス：おやつ枯渇の緩和
   popSnd(1.4);
-  toast("「" + e.def.name + "」を はっけん！（" + e.def.homeLabel + "）");
+  showDiscover(e);
   say(e, "むにゃ！", 1.6);
   save.unlockedStage = computeUnlocked();
   if(isStageComplete(stageId) && !save.clearedStages.includes(stageId)){
@@ -1575,11 +1619,11 @@ function checkMission(e, kind){
   const prog = save.friendship[e.def.id];
   if(countOf(prog, kind) - d.base >= d.target){
     d.done = true; save.dailyDone++;
-    save.snacks = Math.min(999, save.snacks + 3);
+    save.snacks = Math.min(999, save.snacks + 5);
     const title = TITLES[Math.min(save.dailyDone-1, TITLES.length-1)];
     if(!save.titles.includes(title)) save.titles.push(title);
     fanfareSnd();
-    toast("ミッション クリア！ おやつ+3　称号「" + title + "」ゲット！", 3400);
+    toast("ミッション クリア！ おやつ+5　称号「" + title + "」ゲット！", 3400);
   }
 }
 let lastInteractAt = 0;
@@ -2101,10 +2145,15 @@ function update(dt){
   // カメラ（端では少し行き過ぎて、キャラがUI裏に隠れない）
   // 主人公は画面中央より少し下（高さ約60%の位置）に置く：
   // 上部はステータス表示の文字で埋まるので、キャラとその周りを文字から遠ざける。
+  // 【ワープ対策】目標位置をまず計算し、実際のカメラは指数平滑で追従させる。
+  // 以前は目標へ毎フレーム即時代入していたため、会話バーの出入り・吹き出しの
+  // 表示切替で talkBarH が変わるたび、また画面サイズ変化のたびに、視界が
+  // 一瞬でずれて「急にワープした」ように見えていた。ステージ構築直後だけ
+  // camSnap で即時合わせし、それ以外は滑らかに寄せる。
   const OVX = 250, OVY = 210;
-  camX = VW >= WORLD_W + OVX*2 ? (WORLD_W - VW)/2 : clamp(player.x - VW/2, -OVX, WORLD_W - VW + OVX);
+  let wantX = VW >= WORLD_W + OVX*2 ? (WORLD_W - VW)/2 : clamp(player.x - VW/2, -OVX, WORLD_W - VW + OVX);
   const anchorR = VW > VH ? 0.59 : 0.57;
-  camY = VH >= WORLD_H + OVY*2 ? (WORLD_H - VH)/2 : clamp(player.y - VH*anchorR, -OVY, WORLD_H - VH + OVY);
+  let wantY = VH >= WORLD_H + OVY*2 ? (WORLD_H - VH)/2 : clamp(player.y - VH*anchorR, -OVY, WORLD_H - VH + OVY);
   // 会話中は、対象の むぎ と主人公が下部の会話バー（名前ピル＋ボタンパネル）に
   // 隠れないよう、両者の足元がバーの上端より上に来るまでカメラをずらす。
   // （むぎ が主人公より下にいる時に、名前ピルと操作パネルに体が隠れてしまう対策）
@@ -2114,31 +2163,47 @@ function update(dt){
       const barTop = VH - talkBarH - 10; // 会話バーの上端（bottom:10px 配置）
       const limit = barTop - 16;         // 足元とバーの間に少し余白
       const lowest = Math.max(player.y, t.y) + 18; // 足元（影の位置）
-      const over = (lowest - camY) - limit;
+      const over = (lowest - wantY) - limit;
       if(over > 0){
-        camY += over;
+        wantY += over;
         // 行き過ぎ上限：ワールド下端の余白＋バー分までは許す（地面は画面全体に描かれる）
         const maxCamY = WORLD_H - VH + OVY + talkBarH + 80;
-        if(camY > maxCamY) camY = maxCamY;
+        if(wantY > maxCamY) wantY = maxCamY;
         // 主人公が上部HUDの裏に回り込まないよう、頭が画面上端から少し下に残る範囲で止める
-        const minPlayerTop = player.y - camY;
-        if(minPlayerTop < 84) camY = player.y - 84;
+        const minPlayerTop = player.y - wantY;
+        if(minPlayerTop < 84) wantY = player.y - 84;
       }
     }
   }
+  if(camSnap){
+    camX = wantX; camY = wantY; camSnap = false;
+  } else {
+    const ck = 1 - Math.exp(-dt * 9);
+    camX += (wantX - camX) * ck;
+    camY += (wantY - camY) * ck;
+    if(Math.abs(wantX - camX) < 0.4) camX = wantX;
+    if(Math.abs(wantY - camY) < 0.4) camY = wantY;
+  }
 
-  // おやつ拾い物
+  // おやつ拾い物（枯渇対策：出現間隔を短くし、上限を増やし、
+  // ワールド全体ではなく主人公の周り 240〜620px に落とす。以前は全体ランダムで
+  // 滅多に見つからず、拾う前に枯渇していた）
   pickupTimer -= dt;
   if(pickupTimer <= 0){
-    pickupTimer = 16 + Math.random()*10;
-    if(pickups.length < 3){
-      const r = rng(Math.floor(gameTime*10) + Math.floor(Math.random()*99999));
-      const x = 150 + r()*(WORLD_W-300), y = 150 + r()*(WORLD_H-300);
-      if(!inPond(x, y, theme, 1.1)) pickups.push({ x, y, phase: r()*6 });
+    pickupTimer = 7 + Math.random()*5;
+    if(pickups.length < 5){
+      for(let tries = 0; tries < 6; tries++){
+        const a = Math.random()*Math.PI*2, rad = 240 + Math.random()*380;
+        const x = clamp(player.x + Math.cos(a)*rad, 120, WORLD_W-120);
+        const y = clamp(player.y + Math.sin(a)*rad, 120, WORLD_H-120);
+        if(inPond(x, y, theme, 1.1) || blocked(x, y)) continue;
+        pickups.push({ x, y, phase: Math.random()*6 });
+        break;
+      }
     }
   }
   for(let i=pickups.length-1;i>=0;i--){
-    if(dist(player.x, player.y, pickups[i].x, pickups[i].y) < 42){
+    if(dist(player.x, player.y, pickups[i].x, pickups[i].y) < 50){
       pickups.splice(i,1);
       save.snacks = Math.min(999, save.snacks + 1);
       popSnd(1.6); toast("マカロンを拾った！ おやつ ×" + save.snacks);
@@ -2497,7 +2562,7 @@ function loop(ts){
   const dayFrac = update(dt);
   draw(dayFrac);
   hudTimer -= dt;
-  if(hudTimer <= 0){ hudTimer = 0.4; refreshHUD(); drawMinimap(); updateZone(); if(targetId) updateTalkBar(); placeGoldBanner(); }
+  if(hudTimer <= 0){ hudTimer = 0.4; refreshHUD(); drawMinimap(); updateZone(); if(targetId) updateTalkBar(); placeGoldBanner(); if($("discoverBubble").classList.contains("show")) placeDiscoverBubble(); }
 }
 requestAnimationFrame(loop);
 
@@ -2540,7 +2605,7 @@ function renderTitle(){
       const doneN = Math.min(d.target, countOf(save.friendship[d.mugiId], d.kind) - d.base);
       const h = document.createElement("div"); h.className = "mHead"; h.textContent = "🚩 今日のミッション" + (d.done ? "　達成！" : "");
       const b = document.createElement("div"); b.className = "mBody"; b.textContent = def.name + "に「" + KIND_LABEL[d.kind] + "」を " + d.target + "回（" + (d.done ? d.target : doneN) + "/" + d.target + "）";
-      const s = document.createElement("div"); s.className = "mSub"; s.textContent = d.done ? "報酬：おやつ+3・称号 ゲット！" : "報酬：おやつ+3・称号 ／ やり方：" + def.name + "に近づいて「" + KIND_LABEL[d.kind] + "」ボタンを押してね";
+      const s = document.createElement("div"); s.className = "mSub"; s.textContent = d.done ? "報酬：おやつ+5・称号 ゲット！" : "報酬：おやつ+5・称号 ／ やり方：" + def.name + "に近づいて「" + KIND_LABEL[d.kind] + "」ボタンを押してね";
       tm.appendChild(h); tm.appendChild(b); tm.appendChild(s);
     }
   }
@@ -2694,6 +2759,7 @@ function gotoMugi(id){
   e.x = def.home.x; e.y = def.home.y; e.state = "idle";
   player.x = clamp(e.x + 72, 40, WORLD_W - 40);
   player.y = clamp(e.y + 54, 40, WORLD_H - 40);
+  camSnap = true;
   targetId = id;
   closeModal("testModal");
   refreshHUD(); updateTalkBar();
