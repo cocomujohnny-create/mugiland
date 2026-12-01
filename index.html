@@ -257,6 +257,8 @@
     font-weight:900; font-size:13px; line-height:1.3; color:#5d4632;
     box-shadow:0 4px 10px rgba(46,70,48,.35); padding:0;
     display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;
+    /* ブラウザのジェスチャ処理に pointer イベントを横取りさせない（回転後の無反応対策） */
+    touch-action:none;
   }
   #dashBtn{ background:rgba(245,185,66,.96); }
   #dashBtn.on{ background:#e8a82e; transform:scale(.94); }
@@ -418,9 +420,20 @@
     .hudBtn{ min-height:30px; font-size:11.5px; padding:4px 9px; }
     .hudBtn.amber{ font-size:12px; padding:5px 11px; }
     #minimap{ width:84px; }
-    #padBtns{ bottom:calc(104px + env(safe-area-inset-bottom)); gap:7px; }
+    /* 横画面では右側のボタン群を画面の右下隅へ。会話バーは中央寄せで右隅は空いており、
+       ここならミニマップの下端（上から約200px）とも会話バーとも重ならない。
+       以前は bottom:104px で、ミニマップの下半分に しのび足ボタンが被っていた。 */
+    #padBtns{ right:calc(10px + env(safe-area-inset-right)); bottom:calc(8px + env(safe-area-inset-bottom)); gap:7px; }
     .roundBtn{ width:54px; height:54px; font-size:11px; }
     #talkBar{ bottom:calc(6px + env(safe-area-inset-bottom)); }
+    #talkText{ max-width:62vw; }
+    /* 発見トーストなどの通知は、横画面ではキャラ（画面中央〜下寄り）に被らないよう
+       左下の隅に寄せる。縦画面では従来どおり会話バーの上に出す。 */
+    #toast{
+      left:calc(10px + env(safe-area-inset-left)); transform:translateY(16px);
+      max-width:min(300px, 36vw); text-align:left;
+    }
+    #toast.show{ transform:translateY(0); }
     .actBtn{ min-height:34px; padding:6px 12px; }
   }
   /* お祝いの紙吹雪（DOM）とキラキラ */
@@ -744,6 +757,9 @@ function setMutedFlag(v){ mutedFlag = !!v; }
    "interrupted"（割り込み）や "suspended" に落とす。落ちたまま放置すると
    BGMも効果音もそのセッション中ずっと戻らないため、復帰の仕掛けをまとめた。 */
 let lastResumeTry = 0;
+/* ページが隠れた／割り込みを受けた印。復帰後の最初のタップで AudioContext を
+   作り直すために使う（resume だけでは戻らない iOS の無音化への対策）。 */
+let audioNeedsRebuild = false;
 function resumeAudio(force){
   if(!AC) return;
   if(AC.state === "closed"){ AC = null; musicBusNode = null; sfxBusNode = null; ac(); return; }
@@ -768,6 +784,8 @@ function ac(){
           /* 割り込みで波の音源はシステムに止められることがあるので破棄し、
              復帰後のティックで張り直す（waveNodes が残ると二度と鳴らない） */
           if(waveNodes){ try{ waveNodes.src.stop(); waveNodes.lfo.stop(); }catch(e){} waveNodes = null; }
+          /* 割り込みを受けたら、復帰後のタップで作り直す対象にしておく */
+          if(AC.state === "interrupted") audioNeedsRebuild = true;
         }
         if(AC.state === "running"){
           /* 復帰したらスケジューラの時計を仕切り直して、BGMをすぐ鳴らし直す */
@@ -778,6 +796,16 @@ function ac(){
   }
   resumeAudio();
   return AC;
+}
+/* AudioContext を丸ごと作り直す。iOS Safari ではアプリ切替や割り込みのあと、
+   state が "running" と表示されるのに実際は無音のまま、という状態に落ちることがあり、
+   resume() ではそこから戻れない。作り直しはジェスチャ（タップ）の中で呼ぶのが確実。 */
+function rebuildAudio(){
+  const old = AC;
+  AC = null; musicBusNode = null; sfxBusNode = null; waveNodes = null;
+  if(old && old.state !== "closed"){ try{ const p = old.close(); if(p && p.catch) p.catch(()=>{}); }catch(e){} }
+  nextStepAt = 0;
+  ac();
 }
 function tone(freq, dur, opt){
   if(mutedFlag) return;
@@ -888,8 +916,17 @@ function scheduleStep(step, at){
     for(const pn of tr.pad[bar]) musicTone(NN[pn], at, barDur, "sine", tr.padVol||0.03);
   }
 }
+let lastCT = -1, stallTicks = 0;
 function musicTick(){
   if(!AC) return;
+  /* 時計（currentTime）が凍ったままの "running" は無音化のサインなので作り直す */
+  if(AC.state === "running" && !document.hidden){
+    if(AC.currentTime === lastCT){
+      stallTicks++;
+      if(stallTicks >= 12){ stallTicks = 0; lastCT = -1; rebuildAudio(); return; }
+    } else stallTicks = 0;
+    lastCT = AC.currentTime;
+  } else stallTicks = 0;
   if(AC.state !== "running"){
     /* 割り込み／停止中は凍った時計に音符を積まない。復帰を試みて様子を見る
        （iOSではタップ等のジェスチャが要る場合があるので、下の復帰フックと併用） */
@@ -914,11 +951,25 @@ function startMusic(){ ac(); if(!musicTimer) musicTimer = setInterval(musicTick,
    iOS Safari は割り込み後に resume() をジェスチャの中でしか許可しないことがある。
    ゲーム中はスティック操作で絶えずタップが起きるので、タップのたびに復帰を試みれば
    「途中から音が消えたまま」にならない。 */
-document.addEventListener("pointerdown", ()=>resumeAudio(true), true);
-document.addEventListener("touchend", ()=>resumeAudio(true), { capture:true, passive:true });
-document.addEventListener("visibilitychange", ()=>{ if(!document.hidden){ resumeAudio(); nextStepAt = 0; } });
-window.addEventListener("pageshow", ()=>{ resumeAudio(); nextStepAt = 0; });
-window.addEventListener("focus", ()=>resumeAudio());
+function wakeAudio(){
+  /* 隠れた／割り込みを受けたあとの最初のタップでは、resume ではなく作り直す。
+     作り直しはジェスチャの中でしか確実に "running" で始められないため、ここが本命。 */
+  if(audioNeedsRebuild){ audioNeedsRebuild = false; rebuildAudio(); }
+  else resumeAudio(true);
+}
+document.addEventListener("pointerdown", wakeAudio, true);
+document.addEventListener("touchend", wakeAudio, { capture:true, passive:true });
+document.addEventListener("visibilitychange", ()=>{
+  if(document.hidden){ if(AC) audioNeedsRebuild = true; return; }
+  resumeAudio(true); nextStepAt = 0;
+  /* 戻ってきても "running" にならない場合は、少し待ってから作り直しておく
+     （次のタップでの作り直しと二段構え） */
+  setTimeout(()=>{ if(AC && AC.state !== "running"){ audioNeedsRebuild = false; rebuildAudio(); } }, 450);
+});
+window.addEventListener("pagehide", ()=>{ if(AC) audioNeedsRebuild = true; });
+window.addEventListener("pageshow", ()=>{ resumeAudio(true); nextStepAt = 0; });
+window.addEventListener("focus", ()=>resumeAudio(true));
+document.addEventListener("resume", ()=>resumeAudio(true));
 /* 夜の虫の音 */
 setInterval(()=>{
   if(!AC || !isNightNow || !musicOn || !save.music || mutedFlag) return;
@@ -1018,8 +1069,14 @@ const $ = id => document.getElementById(id);
 let toastTimer = null;
 function toast(msg, ms){
   const t = $("toast"); t.textContent = msg; t.classList.add("show");
-  // 会話バー（名前ピル＋ボタン）が伸びた時も、その上に表示してキャラや文字に被せない
-  t.style.bottom = "calc(" + ((typeof talkBarH === "number" ? talkBarH : 0) + 30) + "px + env(safe-area-inset-bottom))";
+  const landLow = window.matchMedia && window.matchMedia("(orientation: landscape) and (max-height: 540px)").matches;
+  if(landLow){
+    // 横画面は背が低く、会話バーの上に浮かせると画面中央のキャラに被る。左下の隅に置く（CSS側で左寄せ）
+    t.style.bottom = "calc(10px + env(safe-area-inset-bottom))";
+  } else {
+    // 会話バー（名前ピル＋ボタン）が伸びた時も、その上に表示してキャラや文字に被せない
+    t.style.bottom = "calc(" + ((typeof talkBarH === "number" ? talkBarH : 0) + 30) + "px + env(safe-area-inset-bottom))";
+  }
   clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove("show"), ms||2400);
 }
 
@@ -1725,7 +1782,14 @@ $("followBtn").addEventListener("click", ()=>{
 });
 
 /* ---- しのび足／ダッシュ（触れた瞬間に反応させる） ---- */
-let dashHeld = false, lastSneakToggle = 0, sneakPointerSeen = false;
+/* iOS Safari では画面回転のあと pointerdown がボタンに届かなくなることがある。
+   以前は「一度 pointerdown を見たら click を永久に無視」する作りだったため、
+   横画面で一度押してから縦に戻すと、しのび足もダッシュも二度と効かなくなった。
+   対策：pointer／touch／click の3経路を用意し、「直近の pointer／touch から
+   900ms 以内の click は二重発火として捨てる」方式に変える。これなら
+   pointer が死んでも click 経路で復活する。あわせて回転・非表示のタイミングで
+   押しっぱなし状態（ダッシュ固着・スティック固着）を必ずリセットする。 */
+let dashHeld = false, lastSneakToggle = 0, lastSneakPointerAt = -10000, lastDashPointerAt = -10000;
 function syncSneakUI(){
   $("sneakBtn").classList.toggle("on", player.sneak);
   $("pillSneak").style.display = player.sneak ? "" : "none";
@@ -1738,19 +1802,60 @@ function toggleSneak(){
   syncSneakUI();
   if(player.sneak){ softStepSnd(); toast("しのび足 ON：ゆっくり歩くよ。臆病なむぎも逃げないよ", 2200); }
 }
-$("sneakBtn").addEventListener("pointerdown", ev=>{
-  ev.preventDefault();
-  sneakPointerSeen = true;
-  toggleSneak();
-});
-$("sneakBtn").addEventListener("click", ()=>{
-  // 通常のブラウザでは pointerdown が必ず先に来るので、click は無視して二重切替を防ぐ。
-  // pointerdown が来ない環境（支援技術・合成クリック）でのみ click で切り替える。
-  if(!sneakPointerSeen) toggleSneak();
+const sneakBtn = $("sneakBtn");
+function sneakPointer(ev){ if(ev) ev.preventDefault(); lastSneakPointerAt = performance.now(); toggleSneak(); }
+sneakBtn.addEventListener("pointerdown", sneakPointer);
+sneakBtn.addEventListener("touchstart", sneakPointer, { passive:false });
+sneakBtn.addEventListener("click", ()=>{
+  // pointer／touch が先に来た click は二重発火なので捨てる。
+  // どちらも届かなかった click（回転後の Safari 等）だけを拾って切り替える。
+  if(performance.now() - lastSneakPointerAt > 900) toggleSneak();
 });
 const dashBtn = $("dashBtn");
-dashBtn.addEventListener("pointerdown", ev=>{ ev.preventDefault(); dashHeld = true; dashBtn.classList.add("on"); });
-for(const evn of ["pointerup","pointerleave","pointercancel"]) dashBtn.addEventListener(evn, ()=>{ dashHeld = false; dashBtn.classList.remove("on"); });
+let dashPointerId = null, dashTouchId = null;
+function dashOn(ev){
+  if(ev) ev.preventDefault();
+  lastDashPointerAt = performance.now();
+  if(ev && typeof ev.pointerId === "number") dashPointerId = ev.pointerId;
+  if(ev && ev.changedTouches && ev.changedTouches[0]) dashTouchId = ev.changedTouches[0].identifier;
+  dashHeld = true; dashBtn.classList.add("on");
+}
+function dashOff(){ dashPointerId = null; dashTouchId = null; dashHeld = false; dashBtn.classList.remove("on"); }
+dashBtn.addEventListener("pointerdown", dashOn);
+dashBtn.addEventListener("touchstart", dashOn, { passive:false });
+dashBtn.addEventListener("mousedown", dashOn);
+dashBtn.addEventListener("click", ()=>{
+  // pointer／touch が死んでいる環境向けの予備経路：タップでダッシュON/OFFを切り替える
+  if(performance.now() - lastDashPointerAt > 900){ dashHeld = !dashHeld; dashBtn.classList.toggle("on", dashHeld); }
+});
+dashBtn.addEventListener("pointerleave", dashOff);
+/* ダッシュを押した指がボタンの外で離れても止める。ただしスティック側の指を
+   離しただけでは止めないよう、押した指のIDが一致した時だけ解除する */
+window.addEventListener("pointerup", ev=>{ if(dashPointerId !== null && ev.pointerId === dashPointerId) dashOff(); }, { passive:true });
+window.addEventListener("pointercancel", ev=>{ if(dashPointerId !== null && ev.pointerId === dashPointerId) dashOff(); }, { passive:true });
+window.addEventListener("touchend", ev=>{
+  if(dashTouchId === null || !ev.changedTouches) return;
+  for(const t of ev.changedTouches) if(t.identifier === dashTouchId) dashOff();
+}, { passive:true });
+window.addEventListener("touchcancel", ev=>{
+  if(dashTouchId === null || !ev.changedTouches) return;
+  for(const t of ev.changedTouches) if(t.identifier === dashTouchId) dashOff();
+}, { passive:true });
+function resetTransientInput(){
+  dashOff();
+  stick.id = null; stick.dx = 0; stick.dy = 0;
+  syncSneakUI();
+}
+window.addEventListener("orientationchange", ()=>{
+  resetTransientInput();
+  setTimeout(()=>{ try{ window.scrollTo(0, 0); }catch(e){} }, 60);
+});
+let lastOrientPortrait = window.innerHeight >= window.innerWidth;
+window.addEventListener("resize", ()=>{
+  const p = window.innerHeight >= window.innerWidth;
+  if(p !== lastOrientPortrait){ lastOrientPortrait = p; resetTransientInput(); }
+});
+document.addEventListener("visibilitychange", ()=>{ if(document.hidden) resetTransientInput(); });
 
 /* ---- スティック＆タップ ---- */
 const stick = { id:null, ax:0, ay:0, dx:0, dy:0, downAt:0, moved:0 };
@@ -2193,7 +2298,9 @@ function drawBush(c, b){
 }
 function drawBubble(c, e){
   if(!e.bubble || gameTime > e.bubbleUntil) return;
-  c.save(); c.translate(e.x, e.y - 86);
+  /* 名前タグが出ている時は吹き出しを一段上げて、タグと重ならないようにする */
+  const nameShown = save.met.includes(e.def.id) && dist(player.x, player.y, e.x, e.y) < 280;
+  c.save(); c.translate(e.x, e.y - (nameShown ? 106 : 86));
   c.font = "700 13.5px 'Zen Maru Gothic',sans-serif";
   const w = c.measureText(e.bubble).width + 20;
   c.fillStyle = "rgba(255,253,246,0.96)";
@@ -2280,7 +2387,10 @@ function draw(dayFrac){
       }
       // 名前タグ（出会った むぎ のみ）
       if(save.met.includes(e.def.id) && dist(player.x, player.y, e.x, e.y) < 280){
-        g.save(); g.translate(e.x, e.y - 64);
+        /* 主人公の「しのび足ちゅう」タグと横並びで重なる時は、名前タグを一段上げる */
+        let tagY = e.y - 64;
+        if(player.sneak && Math.abs(e.x - player.x) < 82 && Math.abs(tagY - (player.y - 62)) < 24) tagY -= 27;
+        g.save(); g.translate(e.x, tagY);
         g.font = "700 11.5px 'Zen Maru Gothic',sans-serif";
         const w = g.measureText(e.def.name).width + 14;
         g.fillStyle = "rgba(255,250,240,0.88)";
