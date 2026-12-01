@@ -740,6 +740,20 @@ const KIND_LABEL = { pet:"なでる", feed:"おやつ", play:"あそぶ" };
 let AC = null, musicBusNode = null, sfxBusNode = null;
 let mutedFlag = false;
 function setMutedFlag(v){ mutedFlag = !!v; }
+/* iOS Safari は電話・Siri・通知音・画面ロック・アプリ切替などで AudioContext を
+   "interrupted"（割り込み）や "suspended" に落とす。落ちたまま放置すると
+   BGMも効果音もそのセッション中ずっと戻らないため、復帰の仕掛けをまとめた。 */
+let lastResumeTry = 0;
+function resumeAudio(force){
+  if(!AC) return;
+  if(AC.state === "closed"){ AC = null; musicBusNode = null; sfxBusNode = null; ac(); return; }
+  if(AC.state === "suspended" || AC.state === "interrupted"){
+    const now = Date.now();
+    if(!force && now - lastResumeTry < 400) return;
+    lastResumeTry = now;
+    try{ const p = AC.resume(); if(p && p.catch) p.catch(()=>{}); }catch(e){}
+  }
+}
 function ac(){
   if(!AC){
     const Ctor = window.AudioContext || window.webkitAudioContext;
@@ -747,8 +761,22 @@ function ac(){
     AC = new Ctor();
     musicBusNode = AC.createGain(); musicBusNode.gain.value = 0.55; musicBusNode.connect(AC.destination);
     sfxBusNode = AC.createGain(); sfxBusNode.gain.value = 0.9; sfxBusNode.connect(AC.destination);
+    AC.onstatechange = ()=>{
+      try{
+        if(!AC) return;
+        if(AC.state === "interrupted" || AC.state === "suspended"){
+          /* 割り込みで波の音源はシステムに止められることがあるので破棄し、
+             復帰後のティックで張り直す（waveNodes が残ると二度と鳴らない） */
+          if(waveNodes){ try{ waveNodes.src.stop(); waveNodes.lfo.stop(); }catch(e){} waveNodes = null; }
+        }
+        if(AC.state === "running"){
+          /* 復帰したらスケジューラの時計を仕切り直して、BGMをすぐ鳴らし直す */
+          nextStepAt = 0;
+        }
+      }catch(e){}
+    };
   }
-  if(AC.state === "suspended") AC.resume();
+  resumeAudio();
   return AC;
 }
 function tone(freq, dur, opt){
@@ -836,6 +864,8 @@ function startWaves(){
   src.connect(f); f.connect(g); g.connect(musicBusNode);
   src.start(); lfo.start();
   waveNodes = { src, lfo, g };
+  /* システムに音源を止められたら記録を消し、次のティックで張り直せるようにする */
+  src.onended = ()=>{ if(waveNodes && waveNodes.src === src) waveNodes = null; };
 }
 function stopWaves(){
   if(!waveNodes) return;
@@ -860,6 +890,13 @@ function scheduleStep(step, at){
 }
 function musicTick(){
   if(!AC) return;
+  if(AC.state !== "running"){
+    /* 割り込み／停止中は凍った時計に音符を積まない。復帰を試みて様子を見る
+       （iOSではタップ等のジェスチャが要る場合があるので、下の復帰フックと併用） */
+    resumeAudio();
+    nextStepAt = 0;
+    return;
+  }
   const shouldPlay = musicOn && save.music && !isNightNow && !mutedFlag;
   if(musicStage===2 && shouldPlay) startWaves(); else stopWaves();
   if(!shouldPlay) { nextStepAt = 0; return; }
@@ -873,6 +910,15 @@ function musicTick(){
   }
 }
 function startMusic(){ ac(); if(!musicTimer) musicTimer = setInterval(musicTick, 110); }
+/* ---- 音の復帰フック：画面に戻ったとき／次のタップで必ず起こす ----
+   iOS Safari は割り込み後に resume() をジェスチャの中でしか許可しないことがある。
+   ゲーム中はスティック操作で絶えずタップが起きるので、タップのたびに復帰を試みれば
+   「途中から音が消えたまま」にならない。 */
+document.addEventListener("pointerdown", ()=>resumeAudio(true), true);
+document.addEventListener("touchend", ()=>resumeAudio(true), { capture:true, passive:true });
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden){ resumeAudio(); nextStepAt = 0; } });
+window.addEventListener("pageshow", ()=>{ resumeAudio(); nextStepAt = 0; });
+window.addEventListener("focus", ()=>resumeAudio());
 /* 夜の虫の音 */
 setInterval(()=>{
   if(!AC || !isNightNow || !musicOn || !save.music || mutedFlag) return;
