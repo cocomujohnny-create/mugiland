@@ -202,10 +202,11 @@
     padding:4px 14px; border-radius:999px;
   }
   /* ============ タイトル画面のステップ方式 ============
-     ①端末 → ②主人公 → ③ステージ選択・スタート、の順に進む。
+     「はじめから」の時だけ ①端末 → ②お名前 → ③主人公 の順に進み、
+     ③の後は紙芝居をはさんでゲーム開始。
      ステップ中はメインの要素（イラスト／ボタン類／記録表示）を隠し、
-     選ぶものだけを1枚のパネルで見せる。①②は初回のみで、
-     決めた後は③へ直行。変更はメインの小さなボタンから。 */
+     選ぶものだけを1枚のパネルで見せる。
+     変更はメインの小さなボタンから（選んだらホームへ戻る）。 */
   .stepPanel{
     display:none; width:min(96vw,430px); flex:0 0 auto; margin:4px 0 0;
     background:#fff7e0; border-radius:18px; padding:14px 12px 10px;
@@ -539,6 +540,55 @@
   .nameSubRow button{ flex:1 1 0; min-height:42px; border-radius:999px; font-size:13px; font-weight:900; }
   #nameRefreshBtn{ border:2px solid #55883a; background:#eef6e4; color:#38652c; }
   #nameOwnBtn{ border:2px solid #d8cba6; background:#fff; color:#6d8563; }
+  /* お名前ステップの上に出す、デフォルトのMuse（元祖むぎ）の姿。
+     別イラストではなく、ゲーム内キャラの描画（drawMugiSprite）をそのまま使う */
+  #nameMuseCv{ width:118px; height:98px; display:block; margin:0 auto; flex:0 0 auto; }
+
+  /* ============ 紙芝居ストーリー（主人公を決めた後、本編の前に出す） ============ */
+  #storyScreen{
+    position:fixed; inset:0; z-index:75; display:none;
+    background:#2b2118;
+    align-items:center; justify-content:center;
+    padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));
+  }
+  #storyScreen.open{ display:flex; }
+  .storyStage{ width:min(96vw, 520px); max-height:100%; display:flex; flex-direction:column; gap:10px; }
+  .storyFrame{
+    background:#fff7e0; border-radius:10px; padding:10px; flex:0 0 auto;
+    box-shadow:0 10px 30px rgba(0,0,0,.5);
+  }
+  #storyCv{ width:100%; height:auto; display:block; border-radius:6px; background:#aee2ff; }
+  .storyCard{
+    background:#fff7e0; border-radius:14px; padding:14px 16px 12px; flex:0 0 auto;
+    box-shadow:0 8px 22px rgba(0,0,0,.4);
+  }
+  #storyText{ margin:0; font-size:16.5px; font-weight:900; color:#2f5233; line-height:1.75; min-height:3.5em; }
+  .storyFoot{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:6px; }
+  .storyDots{ display:flex; gap:6px; padding-left:2px; }
+  .storyDots span{ width:9px; height:9px; border-radius:50%; background:#d8cba6; }
+  .storyDots span.on{ background:#55883a; }
+  .storyBtns{ display:flex; gap:6px; align-items:center; }
+  #storySkip{
+    min-height:44px; padding:0 12px; border:none; border-radius:999px; background:none;
+    color:#6d8563; font-size:13px; font-weight:900;
+  }
+  #storyNext{
+    min-height:48px; padding:0 20px; border:none; border-radius:999px;
+    background:#55883a; color:#fff; font-size:15.5px; font-weight:900;
+    box-shadow:0 4px 0 #3d6329;
+  }
+  #storyNext:active{ transform:translateY(2px); box-shadow:0 2px 0 #3d6329; }
+  /* 紙芝居らしく、ページごとに絵が横から するっと入る */
+  #storyScreen.pageIn #storyCv{ animation:storyIn .38s ease; }
+  @keyframes storyIn{ from{ transform:translateX(26px); opacity:.25; } to{ transform:none; opacity:1; } }
+  @media (prefers-reduced-motion: reduce){ #storyScreen.pageIn #storyCv{ animation:none; } }
+  /* 横向き・低丈では絵と文章を横並びにして画面内に収める */
+  @media (orientation:landscape) and (max-height:560px){
+    .storyStage{ flex-direction:row; width:min(97vw, 780px); align-items:stretch; }
+    .storyFrame{ flex:1.25 1 0; display:flex; align-items:center; }
+    .storyCard{ flex:1 1 0; display:flex; flex-direction:column; }
+    #storyText{ flex:1 1 auto; }
+  }
   /* Safariで開いている時だけ出す、ホーム画面追加のひとこと案内（タップで手順モーダル） */
   #homeHint{
     flex:0 0 auto; margin:0 auto; max-width:94vw;
@@ -1420,7 +1470,8 @@
       <span class="changeHint">タップで かえられるよ</span>
     </div>
     <div class="stepPanel" id="stepName">
-      <span class="stepTag">ステップ 1 / 3</span>
+      <span class="stepTag">ステップ 2 / 3</span>
+      <canvas id="nameMuseCv" width="354" height="294" aria-hidden="true"></canvas>
       <div class="nameQ">あなたのMuseの<br />お名前は？</div>
       <p class="nameLead">決めた名前が この世界の呼び名になって、タイトルの「みゅず」の所も その名前になるよ。あとから タイトル画面で 変えられるよ。</p>
       <div class="nameInputRow">
@@ -1438,7 +1489,7 @@
       <button class="stepBack" id="stepNameBack" type="button" style="display:none">← やめる</button>
     </div>
     <div class="stepPanel" id="stepDevice">
-      <span class="stepTag">ステップ 2 / 3</span>
+      <span class="stepTag">ステップ 1 / 3</span>
     <div id="modeSelect" role="group" aria-label="あそぶ端末を選ぶ">
       <div class="modeLabel">💡 あそぶ端末を えらんでね</div>
       <div class="modeRow">
@@ -1501,6 +1552,25 @@
     <p id="rotateHint"><span class="rotIco" aria-hidden="true">📱</span>横向きでも あそべるよ</p>
   </div>
   <button id="versionLabel" type="button" aria-label="バージョンを確認（タップで更新チェック）"></button>
+</div>
+
+<!-- ================= 紙芝居ストーリー =================
+     「はじめから」の流れで主人公を決めた後、本編に入る前に出す。
+     絵はゲーム内キャラの描画でその場で描く（静止画は使わない） -->
+<div id="storyScreen" role="dialog" aria-label="おはなし">
+  <div class="storyStage">
+    <div class="storyFrame"><canvas id="storyCv" width="960" height="720"></canvas></div>
+    <div class="storyCard">
+      <p id="storyText"></p>
+      <div class="storyFoot">
+        <div class="storyDots" id="storyDots" aria-hidden="true"></div>
+        <div class="storyBtns">
+          <button id="storySkip" type="button">スキップ</button>
+          <button id="storyNext" type="button">つぎへ ▶</button>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- ================= ゲーム画面 ================= -->
@@ -5402,7 +5472,7 @@ $("newBtn").addEventListener("click", ()=>{
     location.reload();
     return;
   }
-  goTitleStep(0);
+  goTitleStep(1);
 });
 
 /* ================= テストモード ================= */
@@ -5639,8 +5709,9 @@ setHero(save.hero, false);
 
 /* ================= タイトル画面の流れ =================
    入口はホーム（タイトル＋「はじめから」「つづきから」）。
-   「はじめから」を選んだ時だけ ⓪お名前 → ①端末 → ②主人公 と進み、
-   ②を選んだらホームへは戻らず、そのままゲームを始める。
+   「はじめから」を選んだ時だけ ①端末 → ②お名前 → ③主人公 と進み、
+   ③を選んだらホームへは戻らず、紙芝居のおはなしをはさんで
+   そのままゲームを始める。
    「つづきから」は前回のセーブ・ステージでそのままゲームへ。
    ホームの小さな変更ボタン（お名前：○○／端末：○○／主人公アイコン）からは
    いつでも各ステップを開き直せて、選んだらホームへ戻る（stepReturn）。 */
@@ -5659,13 +5730,18 @@ function goTitleStep(n, ret){
   ts.setAttribute("data-step", String(n));
   ts.scrollTop = 0;
   const nb0 = $("stepNameBack");
-  if(nb0) nb0.style.display = (n === 0 && stepReturn) ? "" : "none";
+  if(nb0){
+    /* お名前ステップの戻る：変更モードでは「やめる」でホームへ、
+       「はじめから」の流れでは 端末ステップへ戻る */
+    nb0.style.display = (n === 0) ? "" : "none";
+    nb0.textContent = stepReturn ? "← やめる" : "← もどる";
+  }
   const db = $("stepDeviceBack");
   if(db){
-    /* 端末ステップの戻る：変更モードでは「やめる」でホームへ、
-       「はじめから」の流れでは お名前ステップへ戻る */
-    db.style.display = (n === 1) ? "" : "none";
-    db.textContent = stepReturn ? "← やめる" : "← もどる";
+    /* 端末ステップは「はじめから」の流れでは最初のステップなので
+       戻るは出さない。変更モードの時だけ「やめる」でホームへ */
+    db.style.display = (n === 1 && stepReturn) ? "" : "none";
+    db.textContent = "← やめる";
   }
   const hb = $("stepHeroBack");
   if(hb) hb.textContent = stepReturn ? "← やめる" : "← もどる";
@@ -5675,23 +5751,145 @@ function goTitleStep(n, ret){
 }
 function advanceAfterDevice(){
   if(stepReturn){ goTitleStep(3); return; }
-  /* 「はじめから」の流れでは主人公選択を必ず出す。以前は heroChosen
-     （一度でも主人公を選ぶと保存される印）を見てステップ2を省略して
-     いたが、ホームの変更ボタンで主人公を選んだだけのセーブや、
-     進捗を引き継いだセーブでは heroChosen だけが立ってしまい、
-     端末を選ぶとホームへ逆戻りして主人公選択が出ず、進捗が無い
-     セーブでは「つづきから」も無いためゲームに入れなくなっていた */
-  goTitleStep(2);
+  /* 「はじめから」の流れ：端末を選んだら、次は お名前登録へ */
+  goTitleStep(0);
 }
 function advanceAfterHero(){
   if(stepReturn){ goTitleStep(3); return; }
-  /* 「はじめから」の流れの最後：ホームへは戻らず、そのままゲームを始める */
-  $("startBtn").click();
+  /* 「はじめから」の流れの最後：ホームへは戻らず、紙芝居のおはなしを
+     見せてから、そのままゲームを始める */
+  openStory(()=>{ $("startBtn").click(); });
 }
+/* ================= 紙芝居ストーリー =================
+   「はじめから」の流れで主人公を決めたら、本編に入る前に
+   紙芝居風のおはなしを5枚見せる。絵は静止画ではなく、ゲーム内
+   キャラの描画（drawMugiSprite／drawHeroPortrait）でその場で描く。
+   文中の呼び名は登録ネーム（未登録なら「みゅず」）。
+   スキップもできて、終わったら そのままゲームが始まる。
+   「つづきから」や変更モードでは出さない。 */
+function storyMugi(x, id, px, groundY, sc, opts){
+  const def = MUGIS.find(m=>m.id === id); if(!def) return;
+  x.save(); x.translate(px, groundY - 18 * sc);
+  drawMugiSprite(x, def, Object.assign({ t: 1.3, scale: sc }, opts || {}));
+  x.restore();
+}
+function storyHero(x, px, groundY, sc){
+  x.save(); x.translate(px, groundY); x.scale(sc, sc); drawHeroPortrait(x); x.restore();
+}
+function storyBase(x){
+  const sky = x.createLinearGradient(0, 0, 0, 250);
+  sky.addColorStop(0, "#79c7f2"); sky.addColorStop(1, "#dcf4ff");
+  x.fillStyle = sky; x.fillRect(0, 0, 480, 360);
+  x.fillStyle = "rgba(255,217,77,.35)"; x.beginPath(); x.arc(428, 52, 38, 0, Math.PI * 2); x.fill();
+  x.fillStyle = "#ffd94d"; x.beginPath(); x.arc(428, 52, 26, 0, Math.PI * 2); x.fill();
+  x.fillStyle = "rgba(255,255,255,.92)";
+  for(const cl of [[70,54,25],[104,62,17],[322,84,19],[356,92,13]]){
+    x.beginPath(); x.arc(cl[0], cl[1], cl[2], 0, Math.PI * 2); x.fill();
+  }
+  x.fillStyle = "#9ad68c";
+  x.beginPath(); x.ellipse(92, 262, 200, 48, 0, 0, Math.PI * 2); x.fill();
+  x.beginPath(); x.ellipse(402, 266, 170, 40, 0, 0, Math.PI * 2); x.fill();
+  const gr = x.createLinearGradient(0, 250, 0, 360);
+  gr.addColorStop(0, "#74b45c"); gr.addColorStop(1, "#5f9e46");
+  x.fillStyle = gr; x.fillRect(0, 250, 480, 110);
+  const fl = [["#f78fb8",36,300],["#ffd94d",88,330],["#ffffff",150,288],["#f78fb8",210,342],["#ffd94d",268,296],["#ffffff",336,334],["#f78fb8",404,302],["#ffd94d",452,338],["#ffffff",452,282],["#f78fb8",120,352]];
+  for(const f of fl){ x.fillStyle = f[0]; x.beginPath(); x.arc(f[1], f[2], 3.4, 0, Math.PI * 2); x.fill(); }
+}
+function storyBush(x, px, py, r){
+  x.fillStyle = "#4c8438";
+  x.beginPath(); x.arc(px, py, r, 0, Math.PI * 2); x.fill();
+  x.beginPath(); x.arc(px - r * .62, py + r * .22, r * .68, 0, Math.PI * 2); x.fill();
+  x.beginPath(); x.arc(px + r * .62, py + r * .22, r * .68, 0, Math.PI * 2); x.fill();
+  x.fillStyle = "#5f9e46";
+  x.beginPath(); x.arc(px - r * .18, py - r * .3, r * .55, 0, Math.PI * 2); x.fill();
+}
+function storyPages(){
+  const nm = museName();
+  return [
+    { text: "ここは、野生の " + nm + "たちが くらす、ちいさな くに。",
+      draw(x){ storyBase(x);
+        storyMugi(x, "mugi", 118, 330, 2.0);
+        storyMugi(x, "mochi", 218, 338, 1.85);
+        storyMugi(x, "kinako", 316, 326, 1.8);
+        storyMugi(x, "ao", 402, 336, 1.75);
+      } },
+    { text: nm + "たちは 人が 大すき。でも ちょっと シャイで、かくれんぼが とくい。",
+      draw(x){ storyBase(x);
+        storyMugi(x, "mugi", 104, 322, 1.9);
+        storyMugi(x, "goma", 246, 318, 1.8);
+        storyMugi(x, "sora", 380, 324, 1.7);
+        storyBush(x, 104, 330, 44);
+        storyBush(x, 246, 334, 40);
+        storyBush(x, 380, 332, 42);
+      } },
+    { text: "ある日、あなたは " + nm + "たちに 会いに、この くにへ やってきました。",
+      draw(x){ storyBase(x);
+        storyMugi(x, "kinako", 84, 330, 1.8);
+        storyMugi(x, "sakura", 398, 330, 1.8);
+        storyHero(x, 240, 336, 1.55);
+      } },
+    { text: "なでたり、おやつを あげたり、いっしょに あそんだり。なかよく なれば なるほど、こころが つながっていくよ。",
+      draw(x){ storyBase(x);
+        storyHero(x, 168, 336, 1.55);
+        storyMugi(x, "mugi", 306, 334, 2.15, { happy: true });
+        x.fillStyle = "#f27ba7";
+        x.font = "900 30px sans-serif"; x.fillText("♥", 222, 196);
+        x.font = "900 20px sans-serif"; x.fillText("♥", 258, 164);
+      } },
+    { text: "さあ、" + nm + "たちを さがす ぼうけんの、はじまり はじまり！",
+      draw(x){ storyBase(x);
+        storyHero(x, 240, 330, 1.5);
+        storyMugi(x, "mugi", 92, 336, 1.9, { happy: true });
+        storyMugi(x, "mochi", 164, 344, 1.75, { happy: true });
+        storyMugi(x, "kinako", 330, 342, 1.8, { happy: true });
+        storyMugi(x, "ao", 404, 334, 1.7, { happy: true });
+        drawStar(x, 52, 70, 9, "#f7cf5a"); drawStar(x, 448, 128, 7, "#f7cf5a"); drawStar(x, 398, 44, 6, "#fff3b0");
+      } },
+  ];
+}
+let storyPageIdx = 0, storyDoneCb = null;
+function drawStoryPage(){
+  const pages = storyPages();
+  const p = pages[storyPageIdx]; if(!p) return;
+  const cv = $("storyCv"); if(!cv) return;
+  const x = cv.getContext("2d");
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.clearRect(0, 0, cv.width, cv.height);
+  x.setTransform(2, 0, 0, 2, 0, 0);
+  p.draw(x);
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  $("storyText").textContent = p.text;
+  const dots = $("storyDots");
+  dots.innerHTML = "";
+  pages.forEach((_, i)=>{ const s = document.createElement("span"); if(i === storyPageIdx) s.className = "on"; dots.appendChild(s); });
+  $("storyNext").textContent = storyPageIdx === pages.length - 1 ? "ぼうけんに でかける！" : "つぎへ ▶";
+  const scr = $("storyScreen");
+  scr.classList.remove("pageIn"); void scr.offsetWidth; scr.classList.add("pageIn");
+}
+function openStory(done){
+  storyDoneCb = done; storyPageIdx = 0;
+  $("storyScreen").classList.add("open");
+  drawStoryPage();
+}
+function closeStory(){
+  $("storyScreen").classList.remove("open");
+  const d = storyDoneCb; storyDoneCb = null;
+  if(d) d();
+}
+function storyAdvance(){
+  try{ popSnd(1.2); }catch(e){}
+  if(storyPageIdx >= storyPages().length - 1){ closeStory(); return; }
+  storyPageIdx++;
+  drawStoryPage();
+}
+$("storyNext").addEventListener("click", storyAdvance);
+$("storySkip").addEventListener("click", ()=>{ try{ popSnd(1.0); }catch(e){} closeStory(); });
+$("storyCv").addEventListener("click", storyAdvance);
+
 $("changeDeviceBtn").addEventListener("click", ()=>goTitleStep(1, true));
 $("changeHeroBtn").addEventListener("click", ()=>goTitleStep(2, true));
-$("stepDeviceBack").addEventListener("click", ()=>goTitleStep(stepReturn ? 3 : 0));
-$("stepHeroBack").addEventListener("click", ()=>goTitleStep(stepReturn ? 3 : 1));
+$("stepDeviceBack").addEventListener("click", ()=>goTitleStep(3));
+$("stepHeroBack").addEventListener("click", ()=>goTitleStep(stepReturn ? 3 : 0));
 if(!save.heroChosen && hasProgress()){
   save.heroChosen = true; /* 既存プレイヤーは主人公選択済み扱い */
 }
@@ -5699,10 +5897,10 @@ if(save.heroChosen && !deviceChosen()){
   try{ localStorage.setItem(MODE_KEY, playMode); }catch(e){} /* 既存プレイヤーは今の端末判定を確定させる */
 }
 /* 入口は常にホーム。「はじめから」でデータを消して読み直した時だけ、
-   合図（NEWGAME_KEY）を見て お名前登録から始める */
+   合図（NEWGAME_KEY）を見て 端末選択から始める */
 let startNewGame = false;
 try{ startNewGame = !!localStorage.getItem(NEWGAME_KEY); if(startNewGame) localStorage.removeItem(NEWGAME_KEY); }catch(e){}
-goTitleStep(startNewGame ? 0 : 3);
+goTitleStep(startNewGame ? 1 : 3);
 
 /* ================= お名前登録ステップ =================
    「あなたのMuseのお名前は？」に答えてもらう。
@@ -5729,7 +5927,29 @@ function renderCandidates(){
     row.appendChild(b);
   }
 }
+/* お名前ステップに出す デフォルトのMuse（元祖むぎ）の姿。
+   別イラストではなく ゲーム内キャラの描画（drawMugiSprite）をそのまま使い、
+   3倍解像度で描いて くっきり見せる */
+function drawNameMuse(){
+  const cv = $("nameMuseCv"); if(!cv) return;
+  const def = MUGIS.find(m=>m.id === "mugi"); if(!def) return;
+  const SS = 3;
+  if(cv.width !== 118 * SS){ cv.width = 118 * SS; cv.height = 98 * SS; }
+  const x = cv.getContext("2d");
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.clearRect(0, 0, cv.width, cv.height);
+  x.setTransform(SS, 0, 0, SS, 0, 0);
+  x.fillStyle = "#dff0d0";
+  x.beginPath(); x.arc(59, 49, 47, 0, Math.PI * 2); x.fill();
+  x.fillStyle = "rgba(85,136,58,.28)";
+  x.beginPath(); x.ellipse(59, 84, 33, 6.5, 0, 0, Math.PI * 2); x.fill();
+  x.save(); x.translate(59, 72);
+  drawMugiSprite(x, def, { t: 1.3, scale: 1.25, happy: true });
+  x.restore();
+  x.setTransform(1, 0, 0, 1, 0, 0);
+}
 function prepNameStep(){
+  drawNameMuse();
   const inp = $("museNameInput");
   if(inp) inp.value = save.museName || "";
   const hint = $("nameHint");
@@ -5738,7 +5958,10 @@ function prepNameStep(){
 }
 function advanceAfterName(){
   if(stepReturn){ goTitleStep(3); return; }
-  goTitleStep(1);
+  /* 「はじめから」の流れ：お名前の次は主人公選択へ。ここでも主人公選択は
+     必ず出す（heroChosen の印で省略すると、変更ボタンで主人公を選んだ
+     だけのセーブで主人公選択が飛び、進行できなくなる不具合があった） */
+  goTitleStep(2);
 }
 function decideName(name){
   const v = String(name || "").trim().slice(0, 10);
@@ -5770,7 +5993,7 @@ $("nameOwnBtn").addEventListener("click", ()=>{
   if(inp) inp.focus();
 });
 $("changeNameBtn").addEventListener("click", ()=>goTitleStep(0, true));
-$("stepNameBack").addEventListener("click", ()=>goTitleStep(3));
+$("stepNameBack").addEventListener("click", ()=>goTitleStep(stepReturn ? 3 : 1));
 
 /* ================= 登録ネームの画面反映（静的な表示文） =================
    タイトル・あそびかた・図鑑の注意書きなど、HTMLに書かれた静かな
