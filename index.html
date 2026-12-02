@@ -475,18 +475,18 @@
     max-width:94vw;
   }
 
-  /* トースト：キャラのいる場所には出さない。
-     以前は HUD の下端（画面上部中央）に置いていたが、そこは北から近づく
-     むぎ や主人公の頭・吹き出しの通り道で、通知がキャラに被ってストレスだった。
-     また左下は移動スティックを握る親指で隠れる。
-     そこで通知は「画面の一番上の帯」＝ HUD の並びと同じ高さに寄せた
-     細いバーにする。この帯は最初から HUD のピルやボタンが並ぶ UI 専用の
-     場所で、キャラの遊び場（HUD より下）にはみ出さない。表示中だけ
-     中央の HUD の上に重なるが、数秒で消えるので操作の邪魔にはならない。
+  /* トースト：上部 HUD 一式のすぐ下、画面上部の中央に出す細いバー。
+     以前は「画面の一番上の帯」＝ HUD の並びと同じ高さに置いていたが、
+     「マカロンを拾った！」の通知が上すぎて見えない、との声があった。
+     一番上の帯は図鑑ピルや右上のボタンと重なって文字が読みにくく、
+     画面の縁に張り付いて目にも入りづらい。そこで HUD の下端
+     （左のピル列・右のミニマップ、どちらよりも下）まで下げ、
+     HUD とは重ならない高さにした。キャラの通り道には数秒だけ
+     重なるが、消えるまでの短い間だけなので邪魔にはならない。
      細さの要点：文字は小さめ・上下の余白は最小・角丸ピル1〜2行に収める。 */
   #toast{
     position:absolute; z-index:40; left:50%;
-    top:calc(4px + env(safe-area-inset-top));
+    top:calc(206px + env(safe-area-inset-top));
     transform:translateX(-50%) translateY(-8px); opacity:0; pointer-events:none;
     background:rgba(46,70,48,.95); color:#fff; font-weight:700; font-size:13px;
     line-height:1.35; padding:6px 15px; border-radius:999px;
@@ -850,9 +850,10 @@
     }
     #talkActions .actBtn{ min-height:40px; padding:7px 13px; justify-content:center; min-width:104px; }
     #talkActions #followBtn{ min-height:36px; padding:6px 13px; }
-    /* 通知は横画面でも一番上の帯（HUDの並び）に出す：キャラの通り道と
-       左下の親指、どちらにも被らない場所はここだけ */
-    #toast{ max-width:64vw; font-size:12.5px; padding:5px 13px; }
+    /* 通知は横画面でも上部 HUD の下に出す（一番上の帯は上すぎて
+       見えない、との声があったため）。横画面は HUD が縦画面より
+       低く収まるので、下げ幅も小さくする */
+    #toast{ top:calc(140px + env(safe-area-inset-top)); max-width:64vw; font-size:12.5px; padding:5px 13px; }
     /* 横画面では画面の高さが約390pxしかなく、お祝いカード（通常サイズだと約550px）が
        上下にはみ出してトロフィーやボタンが切れていた。全体を詰めて1画面に収める。 */
     #celebrate{ padding:8px; }
@@ -1836,12 +1837,11 @@ const $ = id => document.getElementById(id);
 let toastTimer = null;
 function toast(msg, ms){
   const t = $("toast"); t.textContent = msg;
-  // 位置は CSS で「画面の一番上の帯（HUD の並びと同じ高さ）」に固定する。
-  // 以前は HUD の下端に置いていたが、その高さは北から近づく むぎ や
-  // 主人公の頭・吹き出しの通り道で、通知がキャラに被ってストレスだった。
-  // 上の帯は HUD のピルやボタンが並ぶ UI 専用の場所なので、キャラの
-  // 遊び場にはみ出さない。ここでは top を上書きしない（旧版が付けた
-  // インライン指定が残っていたら消して、CSS の帯位置に戻す）。
+  // 位置は CSS で「上部 HUD 一式のすぐ下（画面上部の中央）」に固定する。
+  // 以前は一番上の帯（HUD の並びと同じ高さ）に置いていたが、上すぎて
+  // 見えないとの声があり、HUD と重ならない高さまで下げた。
+  // ここでは top を上書きしない（旧版が付けたインライン指定が
+  // 残っていたら消して、CSS の位置に戻す）。
   t.style.top = "";
   t.classList.add("show");
   clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove("show"), ms||2400);
@@ -2542,6 +2542,11 @@ function drawBoy(c, p, t){
     // 以前は前髪が無くおでこが丸出しで、後ろ髪が耳を隠していた。
     rr(-6.2, -38, 16.5, 17, 7, skin);
     // 鼻は描かない（女の子と揃える。顔の輪郭は丸みのまま）
+    // 髪の下地：キャップの下で前髪と後ろ髪の間を一続きに覆い、肌の隙間
+    // （禿げて見える部分）がのぞかないようにする。女の子の横顔と同じ直し方。
+    // 上端はキャップのドームと帯に隠れる高さに収め、この上に後ろ髪と
+    // 前髪の房を重ねる。
+    rr(-6.3, -36.6, 16.1, 6.2, 3, hair);
     rr(-6.2, -34.5, 4.4, 9, 2.2, hair); // キャップの下の後ろ髪
     // 前髪：キャップの下から額の前に房がのぞく（上半分は後でキャップが隠す）
     ell(3.4, -33.4, 3.7, 2.7, hair);
