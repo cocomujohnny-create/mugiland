@@ -1932,7 +1932,7 @@
   <div class="sheet">
     <div class="sheetHead"><h2>むぎ図鑑</h2><button class="closeBtn" data-close="dexModal" type="button" aria-label="とじる">✕</button></div>
     <div class="sheetBody">
-      <p class="note">出会った むぎ の記録。なかよし度50で「ついてくる」を 自分で えらべるようになり、80で 特技と 特別な一言が開きます。100になると「連れて行く？」と聞くよ。連れて行く／バイバイは、ここ（図鑑の紹介）からも 変えられるよ。</p>
+      <p class="note">出会った むぎ の記録。なかよし度80で 特技と 特別な一言が開きます。「ついてくる」は、最初の むぎ は なかよし度50から、それ以外の むぎ は だいすき（なかよし度100）になってから えらべるよ。100になると「連れて行く？」と聞くよ。連れて行く／バイバイは、ここ（図鑑の紹介）からも 変えられるよ。</p>
       <div class="dexGrid" id="dexGrid"></div>
       <div id="dexDetail"></div>
     </div>
@@ -2049,7 +2049,7 @@
         <li><b>夜</b>：ゲームの1日は約5分。約2分たつと夜になって、夜だけ出てくる むぎ もいるよ。左上に「夜まで あと約○分」が出るよ</li>
         <li><b>ステージ</b>：むぎ を全員見つけるとコンプリート！ 次のステージが開くよ。全5ステージあるよ</li>
         <li><b>図鑑登録</b>：新しい むぎ を見つけると図鑑が開いて、その むぎ の紹介文が読めるよ。「よんだ！」を押すと遊びに戻るよ（読み終えていなくても、右上の ✕ でも閉じられるよ）</li>
-        <li><b>なかよし度</b>：50で「ついてくる」を 自分で えらべるようになるよ（その子に近づいて「ついてくる」ボタンを押してね。勝手には ついてこないよ）。80で 特技と特別な一言が開くよ。100になると「連れて行く？」と聞くから、その時に決めてもOK。図鑑の紹介からも 連れて行く／バイバイを 変えられるよ</li>
+        <li><b>なかよし度</b>：「ついてくる」は、最初の むぎ は50から、それ以外の むぎ は だいすき（100）になってから えらべるよ（その子に近づいて「ついてくる」ボタンを押してね。勝手には ついてこないよ）。80で 特技と特別な一言が開くよ。100になると「連れて行く？」と聞くから、その時に決めてもOK。図鑑の紹介からも 連れて行く／バイバイを 変えられるよ</li>
         <li><b>はじめての子（チュートリアル）</b>：最初の1匹との出会いが そのままチュートリアルだよ。近づいて、気分に合わせて なでる／おやつ／あそぶ をしてあげよう。最初の子が なかよし度100になったら、はじめての相棒として 必ず連れて行くよ（2匹目からは 連れて行くかを自分で選べるよ）。最初の子の見た目は、名前を決める時に 5つのプリセットから選んだ姿だよ（タイトル画面の「見た目」から いつでも変えられるよ）</li>
         <li><b>イベント</b>：遊んでいる間、90秒ごとに イベントが発生するよ（画面の上に黄色いバナーが出る）。「○秒以内に ○○を探そう」「ながれぼしと一緒に写真を撮ろう（近くに来たら画面をタップ！）」「ミニむぎを5匹見つけよう」「うさ耳むぎを着地でキャッチ」「逃げる むぎ を追いかけて つかまえよう」など、ステージごとに内容が変わるよ。イベント中は特別な曲が流れるよ</li>
         <li><b>スキン</b>：イベントに成功すると、特別なスキン（被り物・グローブ・靴・リュック・ポシェット）が もらえるよ。メニューの「きせかえ」ページから、主人公に自由に着せたり外したりできるよ</li>
@@ -2212,6 +2212,10 @@ const GAMEDATA = {"MUGIS":[{"id":"mugi","name":"むぎ","personality":"friendly"
 const MUGIS = GAMEDATA.MUGIS, STAGES = GAMEDATA.STAGES, TITLES = GAMEDATA.TITLES;
 const WORLD_W = 2800, WORLD_H = 2000;
 const FOLLOW_AT = 50, SKILL_AT = 80, DAY_LENGTH = 300; // 秒
+/* 「ついてくる」が えらべるように なる なかよし度：最初の むぎ
+   （TUTORIAL_ID = "mugi"）だけ 50、それ以外の むぎ は だいすき（100）
+   になって 初めて ついてくる */
+function followAt(id){ return id === "mugi" ? FOLLOW_AT : 100; }
 const NIGHT_START = 0.40, NIGHT_END = 0.95; // 夜の区間（割合）：昼を1分短くし、開始から約2分（0.40×300秒）で夜になる
 
 function rng(seed){ let s = seed >>> 0; return function(){ s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -2575,7 +2579,7 @@ function persistSave(){ if(testMode || saveWiped) return; try{ localStorage.setI
       if(q){ const fr = clamp(Math.floor(q.friendship||0),0,100);
         // 満足状態は読み込み直し＝再会として必ず解除する。hadSat（50超えを経験済みか）は引き継ぎ、
         // 旧セーブで既に50を超えている子は hadSat 扱いにして 100 まで上げ続けられるようにする
-        save.friendship[m.id] = { friendship: fr, pets: Math.max(0,Math.floor(q.pets||0)), feeds: Math.max(0,Math.floor(q.feeds||0)), plays: Math.max(0,Math.floor(q.plays||0)), sat:false, hadSat: q.hadSat === true || fr > FOLLOW_AT, satAt:0, followTold: q.followTold === true || fr >= FOLLOW_AT };
+        save.friendship[m.id] = { friendship: fr, pets: Math.max(0,Math.floor(q.pets||0)), feeds: Math.max(0,Math.floor(q.feeds||0)), plays: Math.max(0,Math.floor(q.plays||0)), sat:false, hadSat: q.hadSat === true || fr > FOLLOW_AT, satAt:0, followTold: q.followTold === true || fr >= followAt(m.id) };
       }
     }
     if(Array.isArray(p.met)) save.met = p.met.filter(id=>MUGIS.some(m=>m.id===id));
@@ -3913,13 +3917,18 @@ function interact(kind){
   say(e, line, 1.5);
   tutOnInteract(e.def.id, moodHit);
   let justFollowed = false;
-  /* なかよし度50：勝手には ついてこない。「ついてくる」を 自分で
-     えらべるようになったことを、その子につき1回だけ知らせる。
+  /* ついてくる解禁（最初の むぎ は なかよし度50、それ以外は100）：
+     勝手には ついてこない。解禁を その子につき1回だけ知らせる。
+     100で解禁する子は 下の「連れて行く？」確認が そのまま知らせに
+     なるので、トーストは 50で解禁する 最初の むぎ の時だけ出す。
      連れて行くかどうかは プレイヤーが決める（ボタン／図鑑／100到達時の確認） */
-  if(beforeF < FOLLOW_AT && prog.friendship >= FOLLOW_AT && !prog.followTold){
+  const fAt = followAt(e.def.id);
+  if(beforeF < fAt && prog.friendship >= fAt && !prog.followTold){
     prog.followTold = true;
-    const fnm = e.def.name;
-    setTimeout(()=>toast("「" + fnm + "」が ついてこれるように なった！ 連れて行く時は 近づいて「👣 ついてくる」を押してね", 3600), 700);
+    if(fAt < 100){
+      const fnm = e.def.name;
+      setTimeout(()=>toast("「" + fnm + "」が ついてこれるように なった！ 連れて行く時は 近づいて「👣 ついてくる」を押してね", 3600), 700);
+    }
   }
   /* なかよし度が50を超えたら「満足」して、この出会いでは ここまで。
      2回目の出会い（時間を置いて再会）で 100 まで上げられるバランス */
@@ -4584,7 +4593,7 @@ function updateTalkBar(){
   pet.disabled = play.disabled = false;
   feed.disabled = save.snacks <= 0;
   $("feedBadge").textContent = save.snacks;
-  if(met && prog.friendship >= FOLLOW_AT){
+  if(met && (save.followingId === e.def.id || prog.friendship >= followAt(e.def.id))){
     /* #followBtn は CSS 側で display:none が既定のため、style.display = ""
        （インライン解除）では CSS の none に戻って永遠に表示されなかった。
        必ず明示的に表示値を入れる */
@@ -4661,7 +4670,7 @@ $("bringNo").addEventListener("click", ()=>{
    最初の子（id="mugi"、表示名は登録ネーム）との出会いを そのまま
    チュートリアルにする。ゲーム内カードで 4ステップ案内する：
    ①近づく → ②なでる／おやつ／あそぶ を1回 → ③気分に合わせる →
-   ④まとめ（50で ついてくる解禁・100で連れて行く選択・満足の仕組み）。
+   ④まとめ（この子は50で ついてくる解禁・ほかは100・連れて行く選択・満足の仕組み）。
    ④の「わかった」か スキップでカードは消える（＝チュートリアル終了）。
    終了した時点で最初の子の なかよし度は100になり、そのまま初回の
    「連れて行く？」確認につながる。その確認は、その子を必ず連れて
@@ -4717,7 +4726,7 @@ function renderTut(){
   if(step === 0) txt = "まずは「" + nm + "」に 近づいてみよう。スタート地点の すぐ近くに いるよ。そばまで歩くと「なでる／おやつ／あそぶ」のボタンが出るよ。";
   else if(step === 1) txt = "ボタンが出たよ！ 「" + nm + "」の すき は「なでる」。頭の上の小さな吹き出しは 今の気分だよ。どれか 1回 押してみよう。";
   else if(step === 2) txt = "なかよし度が 上がった！ 気分（頭の上の吹き出し）と 同じボタンを押すと、ぐんと上がるよ。気分に合わせて 押してみよう。";
-  else txt = "上げ方のまとめ：①気分に合わせる ②その子の「すき」をする ③同じボタンの連打は弱くなるから 組み合わせる。なかよし度50で「ついてくる」が選べて、100で「連れて行く？」と聞くよ。50をこえると一度『満足』するから、離れて時間を置いて また会いに来てね。";
+  else txt = "上げ方のまとめ：①気分に合わせる ②その子の「すき」をする ③同じボタンの連打は弱くなるから 組み合わせる。この子は なかよし度50で「ついてくる」が選べるけど、ほかの むぎ は だいすき（100）にならないと ついてこないよ。100になると「連れて行く？」と聞くよ。50をこえると一度『満足』するから、離れて時間を置いて また会いに来てね。";
   $("tutText").textContent = txt;
   $("tutOk").style.display = step === 3 ? "" : "none";
   card.style.display = "";
@@ -4970,7 +4979,7 @@ function toggleFollowKey(){
   const e = entities.find(en=>en.def.id===targetId && entityActive(en));
   if(!e) return;
   const prog = save.friendship[e.def.id];
-  if(!save.met.includes(e.def.id) || prog.friendship < FOLLOW_AT) return;
+  if(!save.met.includes(e.def.id) || (save.followingId !== e.def.id && prog.friendship < followAt(e.def.id))) return;
   flashKeyBtn("followBtn");
   if(save.followingId === e.def.id){ partToast(partFollower()); }
   else { save.followingId = e.def.id; followSnd(); say(e, "むにゃ！", 1.8); toast("「" + e.def.name + "」が ついてくるよ"); maybeZoomHint(); }
@@ -5122,9 +5131,10 @@ function showDexDetail(def, cardEl){
   tx.appendChild(h); tx.appendChild(p1); tx.appendChild(p2); tx.appendChild(p3);
   inner.appendChild(tx);
   d.appendChild(inner);
-  /* なかよし度50以上の子は、図鑑からも「連れて行く／バイバイ」を選べる
+  /* ついてくる解禁ライン（最初の むぎ は50、それ以外は100）を
+     こえた子は、図鑑からも「連れて行く／バイバイ」を選べる
      （100の子は 到達した時に その場でも聞くが、ここでいつでも変えられる） */
-  if(prog.friendship >= FOLLOW_AT){
+  if(save.followingId === def.id || prog.friendship >= followAt(def.id)){
     const fb = document.createElement("button");
     fb.type = "button";
     fb.className = "dexFollowBtn";
