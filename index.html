@@ -8694,7 +8694,13 @@ function evSucceed(){
       ? ["やった！ 2人でバンザイジャンプ！", "やった！ 2人でくるっと大成功！", "やった！ 2人で お祝いダンス！"][a.fx]
       : "キャッチ成功！ 2人でニッコリ！";
     $("evTime").innerHTML = '<span class="ico">' + ICO.star + "</span>";
-    if(a.type === "jump"){ a.jumper.h = 0; a.jumper.air = false; }
+    if(a.type === "jump"){
+      a.jumper.h = 0; a.jumper.air = false;
+      /* キャッチ位置を覚えておき、抱っこの位置へは一瞬で
+         テレポートさせず、少し時間をかけて寄せていく */
+      a.jumper.fromX = a.jumper.x; a.jumper.fromY = a.jumper.y;
+      a.catchT = 0;
+    }
     return;
   }
   evFxBurst(a.fx, player.x, player.y);
@@ -8742,8 +8748,18 @@ function updateEvent(dt){
   if(a.done){
     a.celebT -= dt;
     if(a.type === "star"){ a.star.x = player.x + 74; a.star.y = player.y - 6; }
-    /* キャッチ成功後は、ジャンピングむぎ を主人公の正面（抱っこの位置）に固定する */
-    if(a.type === "jump"){ a.jumper.x = player.x; a.jumper.y = player.y + 16; a.jumper.h = 0; a.jumper.air = false; }
+    /* キャッチ成功後：ジャンピングむぎ を主人公の正面（抱っこの位置）へ、
+       着地した場所から約0.4秒かけて滑らかに寄せる（イーズアウト）。
+       1フレームで瞬間移動させると、捕まえた感じがしないため */
+    if(a.type === "jump"){
+      const j = a.jumper;
+      a.catchT = (a.catchT || 0) + dt;
+      const ck = Math.min(1, a.catchT / 0.4), ce = 1 - Math.pow(1 - ck, 3);
+      const fx0 = j.fromX != null ? j.fromX : j.x, fy0 = j.fromY != null ? j.fromY : j.y;
+      j.x = fx0 + (player.x - fx0) * ce;
+      j.y = fy0 + (player.y + 16 - fy0) * ce;
+      j.h = 0; j.air = false;
+    }
     /* 成功エフェクトの継続パーティクル：パターン（a.fx）ごとに
        ハート／キラキラ／音符と花びら を出し続けて、演出の間も
        華やかさが途切れないようにする */
@@ -8862,21 +8878,34 @@ function drawEventWorld(g){
       g.beginPath(); g.ellipse(0, 3, landR, landR * 0.42, 0, 0, Math.PI * 2); g.stroke();
     }
     g.translate(0, -16);
+    /* キャッチ後の縮み（抱っこサイズ）は耳と体を同じ変形で一緒に
+       効かせる：以前は体だけ 0.85 倍に縮み、耳が元の大きさ・位置に
+       残って頭から離れて見えた。進み具合は hugK（0→1、イーズアウト） */
+    const hugK = a.done ? Math.min(1, (a.catchT || 0) / 0.4) : 0;
+    const hugE = 1 - Math.pow(1 - hugK, 3);
+    g.save();
+    if(a.done) g.scale(1 - 0.13 * hugE, 1 - 0.13 * hugE);
     // うさ耳（スプライトの後ろに立てる。跳ぶ高さに合わせて一緒に動く）
+    /* 付け根は頭のドームに沈める：頭頂は中心で y≒-30、耳の立つ
+       x=±8 では y≒-28。以前は耳の下端が y≒-37 で、頭まで約9px
+       届かず浮いて見えた。耳を長くしつつ付け根を y≒-25 まで
+       下げ、後ろに描くので頭に隠れて「頭から生えた」見た目にする */
     for(const ex of [-8, 8]){
-      g.save(); g.translate(ex, -38 - j.h); g.rotate(ex < 0 ? -0.16 : 0.16);
+      g.save(); g.translate(ex, -27 - j.h); g.rotate(ex < 0 ? -0.16 : 0.16);
       g.fillStyle = j.def.base;
-      g.beginPath(); g.ellipse(0, -13, 4.6, 14, 0, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.ellipse(0, -14, 4.6, 16, 0, 0, Math.PI * 2); g.fill();
       g.fillStyle = "#f6a8c1";
-      g.beginPath(); g.ellipse(0, -13, 2, 9, 0, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.ellipse(0, -14, 2, 10.5, 0, 0, Math.PI * 2); g.fill();
       g.restore();
     }
-    if(a.done){ g.save(); g.scale(0.85, 0.85); }
     drawMugiSprite(g, j.def, { t: gameTime, joyHop: -j.h, happy: a.done });
+    g.restore();
     if(a.done){
-      g.restore();
       /* キャッチ成功：主人公が両腕を むぎ の両わきから前に回して
-         抱っこしているように見せる（袖→腕→手の順に、体の手前へ描く） */
+         抱っこしているように見せる（袖→腕→手の順に、体の手前へ描く）。
+         腕は むぎ が抱っこの位置へ着くのに合わせて ふわっと出す
+         （成功した瞬間に完成形でパッと出すと不自然なため） */
+      g.save(); g.globalAlpha = hugE;
       g.strokeStyle = "#ffd9b3"; g.lineWidth = 5.2; g.lineCap = "round";
       for(const sd2 of [-1, 1]){
         g.beginPath(); g.moveTo(sd2 * 15.5, -31); g.quadraticCurveTo(sd2 * 19.5, -15, sd2 * 7, -1.5); g.stroke();
@@ -8885,6 +8914,7 @@ function drawEventWorld(g){
       for(const sd2 of [-1, 1]){ g.beginPath(); g.ellipse(sd2 * 15.5, -32.5, 4.6, 3.8, sd2 * 0.4, 0, Math.PI * 2); g.fill(); }
       g.fillStyle = "#ffd9b3";
       for(const sd2 of [-1, 1]){ g.beginPath(); g.arc(sd2 * 6.6, -0.8, 2.8, 0, Math.PI * 2); g.fill(); }
+      g.restore();
     }
     g.restore();
   } else if(a.type === "chase"){
