@@ -1266,7 +1266,7 @@
   }
   #dexScrollHint.show{ opacity:1; transform:translateX(-50%) translateY(0); animation:dexHintBob 1.4s ease-in-out infinite; }
   @keyframes dexHintBob{ 0%,100%{ transform:translateX(-50%) translateY(0); } 50%{ transform:translateX(-50%) translateY(4px); } }
-  /* 右上の×：読み終えていなくても閉じられる（動作は「よんだ！」と同じ） */
+  /* 右上の×：読み終えていなくても閉じられる（動作は「あそびつづける」と同じ） */
   #discoverDexX{
     position:absolute; top:10px; right:10px; z-index:2;
     width:40px; height:40px; border-radius:50%; border:2px solid var(--panel-line);
@@ -1684,22 +1684,27 @@
   .paradeMugi canvas, .foundMugi canvas{ transform-origin:50% 88%; }
   .rx-jump canvas{ animation:rxJump .6s cubic-bezier(.2,1.6,.4,1); }
   .rx-hop2 canvas{ animation:rxHop2 .62s ease-in-out; }
-  .rx-spin canvas{ animation:rxSpin .68s cubic-bezier(.3,.7,.3,1); }
+  /* 回転は中心軸で小さく縮みながら回す：足元軸で大きく回すと
+     むぎ がセルの外へ大きく飛び出して見えたため */
+  .rx-spin canvas{ animation:rxSpin .68s cubic-bezier(.3,.7,.3,1); transform-origin:50% 50%; }
   .rx-squish canvas{ animation:rxSquish .55s ease-in-out; }
   .rx-sway canvas{ animation:rxSway .8s ease-in-out; }
   .rx-cheer canvas{ animation:rxCheer .62s ease-in-out; }
-  @keyframes rxJump{ 0%{ transform:translateY(0) scale(1,1); } 40%{ transform:translateY(-20px) scale(.96,1.05); } 72%{ transform:translateY(0) scale(1.09,.89); } 100%{ transform:translateY(0) scale(1,1); } }
-  @keyframes rxHop2{ 0%,100%{ transform:translateY(0); } 25%{ transform:translateY(-11px); } 50%{ transform:translateY(0); } 75%{ transform:translateY(-8px); } }
-  @keyframes rxSpin{ 0%{ transform:translateY(0) rotate(0); } 35%{ transform:translateY(-10px) rotate(140deg); } 70%{ transform:translateY(-4px) rotate(280deg); } 100%{ transform:translateY(0) rotate(360deg); } }
-  @keyframes rxSquish{ 0%{ transform:scale(1,1); } 30%{ transform:scale(1.22,.72); } 55%{ transform:scale(.9,1.14); } 78%{ transform:scale(1.06,.95); } 100%{ transform:scale(1,1); } }
-  @keyframes rxSway{ 0%,100%{ transform:rotate(0); } 25%{ transform:rotate(-9deg); } 55%{ transform:rotate(8deg); } 80%{ transform:rotate(-4deg); } }
-  @keyframes rxCheer{ 0%{ transform:translateY(0) scale(1,1); } 30%{ transform:translateY(-7px) scale(.94,1.16); } 55%{ transform:translateY(0) scale(1.05,.93); } 80%{ transform:translateY(-5px) scale(.97,1.1); } 100%{ transform:translateY(0) scale(1,1); } }
+  /* 動きは すべてセルの範囲内に収める（以前は跳躍 -20px や
+     足元軸の 360°回転で むぎ がセルから飛び出して見えた）。
+     終了時のリセットは celebReact 側でもクラスを外して担保する */
+  @keyframes rxJump{ 0%{ transform:translateY(0) scale(1,1); } 40%{ transform:translateY(-9px) scale(.96,1.05); } 72%{ transform:translateY(0) scale(1.09,.89); } 100%{ transform:translateY(0) scale(1,1); } }
+  @keyframes rxHop2{ 0%,100%{ transform:translateY(0); } 25%{ transform:translateY(-7px); } 50%{ transform:translateY(0); } 75%{ transform:translateY(-5px); } }
+  @keyframes rxSpin{ 0%{ transform:scale(1,1) rotate(0); } 40%{ transform:scale(.8,.8) rotate(160deg); } 75%{ transform:scale(.85,.85) rotate(300deg); } 100%{ transform:scale(1,1) rotate(360deg); } }
+  @keyframes rxSquish{ 0%{ transform:scale(1,1); } 30%{ transform:scale(1.14,.78); } 55%{ transform:scale(.92,1.1); } 78%{ transform:scale(1.05,.96); } 100%{ transform:scale(1,1); } }
+  @keyframes rxSway{ 0%,100%{ transform:rotate(0); } 25%{ transform:rotate(-7deg); } 55%{ transform:rotate(6deg); } 80%{ transform:rotate(-3deg); } }
+  @keyframes rxCheer{ 0%{ transform:translateY(0) scale(1,1); } 30%{ transform:translateY(-5px) scale(.94,1.16); } 55%{ transform:translateY(0) scale(1.05,.93); } 80%{ transform:translateY(-4px) scale(.97,1.1); } 100%{ transform:translateY(0) scale(1,1); } }
   /* ハート・星・音符の飛び出し（JS が span.rxFx を差し込む） */
   .rxFx{
     position:absolute; z-index:3; pointer-events:none; font-weight:900; line-height:1;
     animation:rxFxUp .85s ease-out forwards;
   }
-  @keyframes rxFxUp{ 0%{ transform:translate(-50%,0) scale(.6) rotate(0deg); opacity:0; } 18%{ opacity:1; } 100%{ transform:translate(-50%,-46px) scale(1.15) rotate(var(--rot,0deg)); opacity:0; } }
+  @keyframes rxFxUp{ 0%{ transform:translate(-50%,0) scale(.6) rotate(0deg); opacity:0; } 18%{ opacity:1; } 100%{ transform:translate(-50%,-30px) scale(1.15) rotate(var(--rot,0deg)); opacity:0; } }
   @media (prefers-reduced-motion: reduce){
     .paradeMugi[class*="rx-"] canvas, .foundMugi[class*="rx-"] canvas{ animation:none; }
     .rxFx{ display:none; }
@@ -2159,6 +2164,30 @@
   }
   #guideOk svg{ width:26px; height:26px; display:block; }
   #guideOk:active{ transform:translateY(2px); box-shadow:0 2px 0 #3d6329; }
+  /* ============ ポーズ（一時停止） ============
+     左上の「ポーズ」ピルを押すと時間を止めて この画面を出す。
+     「つづける」で再開する。BGM はタイトル画面でも流れる仕様の
+     ため止めない（止まるのはゲーム内の時間と動きだけ） */
+  #pauseBtn{ pointer-events:auto; cursor:pointer; }
+  #pauseBtn:active{ transform:scale(.96); }
+  #pauseOverlay{
+    position:absolute; inset:0; z-index:33; display:none;
+    flex-direction:column; align-items:center; justify-content:center;
+    background:rgba(24,38,20,.45); padding:16px;
+  }
+  #pauseOverlay.show{ display:flex; }
+  .pausePanel{
+    background:#fffdf6; border:3px solid #ffd94d; border-radius:22px;
+    box-shadow:0 12px 30px rgba(46,70,48,.5);
+    padding:22px 26px 18px; display:flex; flex-direction:column; align-items:center; gap:14px;
+  }
+  .pauseTitle{ font-size:20px; font-weight:900; color:#2f4a24; letter-spacing:.06em; }
+  #resumeBtn{
+    min-height:50px; padding:0 30px; border:none; border-radius:999px;
+    background:#55883a; color:#fff; font-weight:900; font-size:16px;
+    box-shadow:0 4px 0 #3d6329; cursor:pointer;
+  }
+  #resumeBtn:active{ transform:translateY(2px); box-shadow:0 2px 0 #3d6329; }
   @media (prefers-reduced-motion: reduce){
     .guideChip, .guideDot, .guideArrow .gaLine, .guidePulse,
     .gzMugi, .gzF1, .gzF2, .gzPhone, .gzArc{ animation:none !important; }
@@ -2298,6 +2327,7 @@
     <span class="pill dark" id="pillNight"><span class="ico" data-ico="sun"></span> 昼（夜まで あと約2分）</span>
     <span class="pill mission" id="pillMission">今日のミッション</span>
     <button class="pill" id="friendNavBtn" type="button"><span class="ico" data-ico="pin"></span> おさんぽナビ</button>
+    <button class="pill" id="pauseBtn" type="button"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.6" fill="#55883a"/><rect x="14" y="4" width="5" height="16" rx="1.6" fill="#55883a"/></svg> ポーズ</button>
     <span class="pill sneakOn" id="pillSneak" style="display:none"><span class="ico" data-ico="foot"></span> しのび足ちゅう</span>
     <span class="pill testOn" id="pillTest" style="display:none"><span class="ico" data-ico="flask"></span> テストモード中（セーブしない）</span>
     <button class="pill testClearBtn" id="testClearBtn" type="button" style="display:none"><span class="ico" data-ico="star"></span> クリア演出</button>
@@ -2334,6 +2364,14 @@
     <div id="evCardTitle"></div>
     <p id="evCardText"></p>
     <button id="evCardBtn" type="button">とじる</button>
+  </div>
+
+  <!-- ポーズ（一時停止）：左上の「ポーズ」ピルで開き、「つづける」で再開 -->
+  <div id="pauseOverlay">
+    <div class="pausePanel">
+      <div class="pauseTitle">一時停止中</div>
+      <button id="resumeBtn" type="button">▶ つづける</button>
+    </div>
   </div>
 
   <!-- 視覚ガイド：ホームボタンの使い方／ピンチ拡大／横画面（回転）を、
@@ -2527,7 +2565,7 @@
         <li><b>しのび足</b>：水色のボタン。ゆっくり歩けて、体が少し透けて足元に青い波紋が出るよ。臆病な むぎ も逃げなくなるよ</li>
         <li><b>夜</b>：ゲームの1日は約5分。約2分たつと夜になって、夜だけ出てくる むぎ もいるよ。左上に「夜まで あと約○分」が出るよ</li>
         <li><b>ステージ</b>：むぎ を全員見つけるとコンプリート！ 次のステージが開くよ。全5ステージあるよ</li>
-        <li><b>図鑑登録</b>：新しい むぎ を見つけると図鑑が開いて、その むぎ の紹介文が読めるよ。「よんだ！」を押すと遊びに戻るよ（読み終えていなくても、右上の ✕ でも閉じられるよ）</li>
+        <li><b>図鑑登録</b>：新しい むぎ を見つけると図鑑が開いて、その むぎ の紹介文が読めるよ。「あそびつづける」を押すと遊びに戻るよ（読み終えていなくても、右上の ✕ でも閉じられるよ）</li>
         <li><b>なかよし度</b>：「ついてくる」は、最初の むぎ は50から、それ以外の むぎ は だいすき（100）になってから えらべるよ（その子に近づいて「ついてくる」ボタンを押してね。勝手には ついてこないよ）。80で 特技と特別な一言が開くよ。連れて行く時は 近づいて「連れて行く」ボタンを押してね。図鑑の紹介からも 連れて行く／バイバイを 変えられるよ</li>
         <li><b>はじめての子（チュートリアル）</b>：最初の1匹との出会いが そのままチュートリアルだよ。近づいて、気分に合わせて なでる／おやつ／あそぶ をしてあげよう。チュートリアルが終わると 最初の子は なかよし度100になって、はじめての相棒として 必ず連れて行くよ（2匹目からは 連れて行くかを自分で選べるよ）。最初の子の見た目は、はじめに 6つのプリセットから選んだ姿だよ（タイトル画面の せってい の「見た目」から いつでも変えられるよ）</li>
         <li><b>イベント</b>：遊んでいる間、イベントが発生するよ（画面の上に黄色いバナーが出る）。最初の1回はチュートリアルが終わって30秒後、2回目からは90秒ごとに来るよ。「○秒以内に ○○を探そう」「ながれぼしと一緒に写真を撮ろう（近くに来たら画面をタップ！）」「ミニむぎを5匹見つけよう」「うさ耳むぎを着地でキャッチ」「逃げる むぎ を追いかけて つかまえよう」など、ステージごとに内容が変わるよ。イベント中は特別な曲が流れるよ</li>
@@ -2613,7 +2651,7 @@
         <div class="dspRest" id="discoverDexStageRest"></div>
       </div>
       <p class="dexHint">なかよし度が上がると、特技や特別な一言も図鑑に増えるよ。図鑑ボタンからいつでも読み返せるよ。</p>
-      <button id="discoverDexClose" type="button">▶ よんだ！ あそびつづける</button>
+      <button id="discoverDexClose" type="button">▶ あそびつづける</button>
     </div>
     <button id="discoverDexX" type="button" aria-label="とじる">✕</button>
     <div id="dexScrollHint" aria-hidden="true">▼ 下に スクロール できるよ</div>
@@ -3463,16 +3501,28 @@ function toast(msg, ms){
      メニューが開き、「きせかえ」が光って続きを案内する
    ・ジェスチャーガイド：ピンチ拡大と回転の実演アニメを、同時には
      出さず1つずつ順番に出す（ピンチ→「わかった」で回転→閉じる）。
-     チュートリアル中・開始前には出さず、チュートリアル終了後に
-     相棒がいる状態で出す（開始／ステージ入場／相棒が付いた時にも
-     判定するが、終了前は maybeZoomHint 側で保留され、完了時に
-     tutCompletePartner から改めて呼ばれる）
+     初回はチュートリアルの一部として、最初の相棒が そばまで
+     移動してきたタイミングで出す（そのまま ③ホームボタンを
+     自分で押す → ④メニューの × を自分で押す、まで続く：
+     beginTutGuide 以降の「チュートリアル拡張」節を参照）。
+     チュートリアルを終えた後に相棒がいる状態でも判定するが
+     （開始／ステージ入場／相棒が付いた時）、拡張ガイドの
+     順番待ち・実施中は maybeZoomHint 側で保留し、二重に出さない
    どちらも初回だけ：表示した時点でセーブ側のフラグを立て、二度と
    出さない。ほかのカードやモーダルと重なる時は、空くまで待つ */
 let guideOpenKind = null;
 let gestureStep = 0; // ジェスチャーガイドの進行（0＝ピンチ拡大、1＝横画面・回転）
 const guideQueue = [];
 let dressGuideFollow = false; // ホームガイドの続き（メニューを開いたら「きせかえ」を光らせる）
+/* チュートリアル拡張ガイドの進行（最初の相棒を連れて行った直後に、
+   チュートリアルの一部として実物の操作を順番に教える）：
+   0＝なし／1＝ジェスチャー（拡大縮小→縦横）／2＝ホームボタンを
+   自分で押す待ち／3＝メニューの × を自分で押す待ち。
+   tutGuidePending は「相棒が そばまで移動してくるのを待っている」印で、
+   この間 maybeZoomHint は従来の初回ガイドを出さない（二重防止） */
+let tutGuidePhase = 0;
+let tutGuidePending = false;
+let tutGuideWait = 0;
 function queueGuide(kind){
   if(guideOpenKind === kind || guideQueue.indexOf(kind) >= 0) return;
   guideQueue.push(kind);
@@ -3481,6 +3531,7 @@ function queueGuide(kind){
 function tryShowGuide(){
   if(guideOpenKind || !guideQueue.length) return;
   if(!started || evState.cardOpen || anyOverlayOpen() || (typeof bringTargetId !== "undefined" && bringTargetId)
+     || tutGuidePhase > 0 || tutGuidePending
      || (guideQueue[0] === "gesture" && !save.tutDone && !testMode)){
     /* ジェスチャーガイド（ピンチ拡大・横画面）はチュートリアル
        終了後に出す：キューに残したまま、空くまで待つ */
@@ -3511,9 +3562,13 @@ function closeGuide(){
     try{ popSnd(1.2); }catch(e){}
     return;
   }
+  /* チュートリアル拡張の一部として出している時は、縦横（回転）
+     ガイドで閉じずに、「ホームボタンを自分で押す」段階へ進む */
+  if(guideOpenKind === "gesture" && tutGuidePhase === 1){ enterTutHomePhase(); return; }
   guideOpenKind = null;
   gestureStep = 0;
   $("guideOverlay").classList.remove("show");
+  $("guideOk").style.display = "";
   $("gameWrap").classList.remove("guideHomeOpen");
   $("menuBtn").classList.remove("guidePulse");
   try{ popSnd(1.2); }catch(e){}
@@ -3527,6 +3582,10 @@ $("guideOk").addEventListener("click", (ev)=>{ ev.stopPropagation(); closeGuide(
 let zoomHintShown = false;
 function maybeZoomHint(){
   if(zoomHintShown) return;
+  /* チュートリアル拡張ガイドの順番待ち・実施中は、従来の初回
+     ジェスチャーガイドを別に出さない（チュートリアルの中で
+     同じ内容を教えるため、二重に出さない） */
+  if(tutGuidePending || tutGuidePhase > 0) return;
   if(!save.followingId) return;
   /* チュートリアル中・開始前には出さない。相棒が付いていても
      終了するまでは保留し（zoomHintShown は立てない）、チュート
@@ -3725,7 +3784,7 @@ function closeDiscoverDex(){
 }
 (function(){
   const btn = $("discoverDexClose"); if(btn) btn.addEventListener("click", closeDiscoverDex);
-  /* 右上の×でも閉じられる（読み終えていなくてもよい。動作は「よんだ！」と同じ） */
+  /* 右上の×でも閉じられる（読み終えていなくてもよい。動作は「あそびつづける」と同じ） */
   const x = $("discoverDexX"); if(x) x.addEventListener("click", closeDiscoverDex);
   /* パネル全体のスクロールに合わせて案内ピルの表示を切り替える */
   const card = $("dexBookCard"); if(card) card.addEventListener("scroll", updateDexScrollHint, { passive:true });
@@ -4817,7 +4876,9 @@ function buildStage(id){
   // むぎ たち
   entities = [];
   for(const def of stageMugis(id)){
-    if(def.spawn === "rare" && Math.random() > 0.45) continue;
+    /* レアな子は確率で不在になるが、連れている相棒だけは必ず出す
+       （不在になると相棒が画面から消えてしまうため） */
+    if(def.spawn === "rare" && Math.random() > 0.45 && save.followingId !== def.id) continue;
     entities.push(makeEntity(def, false));
   }
   // ついてきている むぎ が別ステージの子なら ゲストとして連れてくる
@@ -4827,6 +4888,20 @@ function buildStage(id){
   }
   player.x = theme.spawn.x; player.y = theme.spawn.y;
   player.moving = false; player.speedNow = 0;
+  /* 相棒はステージ移動直後も主人公のそばにいるようにする。
+     そのステージの子は出現位置（おうち）、別ステージの子（ゲスト）は
+     移動前の主人公の位置に作られるため、そのままだと相棒だけが
+     遠くに取り残されて「消えた」ように見える。スポーン地点の
+     主人公の横へ連れてきて、追従状態から始め直す */
+  if(save.followingId){
+    const fe = entities.find(en=>en.def.id===save.followingId);
+    if(fe){
+      fe.x = player.x + 60; fe.y = player.y + 40;
+      fe.tx = fe.x; fe.ty = fe.y;
+      fe.fMode = "follow"; fe.fTimer = 9 + Math.random()*12;
+      fe.state = "idle";
+    }
+  }
   /* チュートリアル中は、最初の子を主人公の北東（決まった距離）に
      待たせる。以前は出現位置のばらつきで2人の距離が開いたまま
      始まることがあり、カードの下に2人を収めようとすると主人公の
@@ -5623,9 +5698,23 @@ function celebReact(b, def, lineEl, prog){
   def._rxCount = (def._rxCount || 0) + 1;
   let kind = pool[(def.seed + def._rxCount) % pool.length];
   if(Math.random() < 0.3) kind = CELEB_RX_ALL[Math.floor(Math.random() * CELEB_RX_ALL.length)];
+  const cvEl = b.querySelector("canvas");
   for(const k of CELEB_RX_ALL) b.classList.remove("rx-" + k);
+  if(b._rxTimer){ clearTimeout(b._rxTimer); b._rxTimer = null; }
+  /* 前回の変形が残っていたら必ず素の状態へ戻してから始める */
+  if(cvEl){ cvEl.style.transform = ""; cvEl.style.opacity = ""; }
   void b.offsetWidth; // アニメーションを最初から再生し直す
   b.classList.add("rx-" + kind);
+  /* 終了時のリセットを担保する：最長のアニメーション（sway .8s）を
+     過ぎたらクラスを外し、canvas の transform／opacity を素に戻す。
+     ブラウザ側でアニメーションが途中で止まっても（スクロールや
+     バックグラウンド復帰など）、むぎ が移動・回転したまま
+     見えなくなる状態で残らないようにするため */
+  b._rxTimer = setTimeout(()=>{
+    b._rxTimer = null;
+    b.classList.remove("rx-" + kind);
+    if(cvEl){ cvEl.style.transform = ""; cvEl.style.opacity = ""; }
+  }, 900);
   const fx = CELEB_RX_FX[kind] || ["♥"];
   fx.forEach((ch, i)=>{
     const s = document.createElement("span");
@@ -6161,15 +6250,92 @@ function tutCompletePartner(){
      一切発生しない）。最初のイベントは終了から30秒後に来る
      （2回目以降は従来通り90秒間隔） */
   try{ evState.nextAt = gameTime + EV_FIRST_DELAY; }catch(e){}
-  /* 横画面（回転）・ピンチ拡大の視覚ガイドは、チュートリアルが
-     終わった このタイミングで初めて出す（初回のみ。終了前に
-     相棒が付いて呼ばれていても maybeZoomHint 側で保留されている） */
-  maybeZoomHint();
-  const def = tutDef();
-  setTimeout(()=>toast("チュートリアル完了！ 「" + (def ? def.name : "") + "」が 最初の相棒になったよ。これからは なかよし度100の子ごとに、連れて行くかを 自分で選べるよ", 3800), 900);
+  /* チュートリアル拡張：相棒が そばまで移動してきたら、プレイヤーを
+     止めたまま操作ガイドを続ける（①拡大縮小 ②縦横（回転）
+     ③ホームボタンを自分で押す ④メニューの × を自分で押す）。
+     開始はメインループ側の到着判定（tutGuidePending）から。
+     ジェスチャーガイドを既に見た人とテストモードでは、従来どおり
+     完了トーストだけにする */
+  if(!testMode && !save.gestureGuideSeen){
+    tutGuidePending = true;
+    tutGuideWait = 0;
+    zoomHintShown = true; // 従来の初回ガイドと二重に出さない
+  } else {
+    maybeZoomHint();
+    const def = tutDef();
+    setTimeout(()=>toast("チュートリアル完了！ 「" + (def ? def.name : "") + "」が 最初の相棒になったよ。これからは なかよし度100の子ごとに、連れて行くかを 自分で選べるよ", 3800), 900);
+  }
   /* 横向きでも遊べることの案内は、タイトル画面の案内バナーで十分。
      以前はここでもゲーム内トーストを出していたが、相棒バー
      （「〜が ついてきてる」）の上に重なって文字が読めなかったため削除した */
+}
+
+/* ================= チュートリアル拡張（操作ガイド） =================
+   最初の相棒を「連れて行く」と、相棒が主人公のそばまで移動して
+   くる。その到着を待って（メインループで判定）、プレイヤーの
+   操作を止めたまま、次の順で実物を触って覚えるガイドを行う：
+   ①拡大縮小ガイド → ②縦横（回転）ガイド（横画面で遊んでいる
+   時でも出す）→ ③ホームボタンのガイド（ホームボタン以外を
+   薄暗くし、ボタンだけを光らせて、プレイヤー自身に押させる）
+   → ④メニューが開いたら × ボタンを光らせ、プレイヤー自身に
+   押させる（userCloseModal 側で完了を検知する）。
+   ①②は従来の初回ジェスチャーガイドと同じパネルを使うが、
+   チュートリアルの中で見せるため、従来の「終了後に初回だけ
+   出る」経路（maybeZoomHint）とは二重に出ない */
+function beginTutGuide(){
+  if(tutGuidePhase !== 0) return;
+  if(anyOverlayOpen() || (typeof evState !== "undefined" && evState.cardOpen) || (typeof bringTargetId !== "undefined" && bringTargetId)){
+    tutGuidePending = true; tutGuideWait = 3.4; // 画面が空くまで少し待って出し直す
+    return;
+  }
+  tutGuidePhase = 1;
+  guideOpenKind = "gesture";
+  gestureStep = 0;
+  $("guideGesturePanel").dataset.gstep = "pinch";
+  if(!save.gestureGuideSeen){ save.gestureGuideSeen = true; persistSave(); }
+  $("guideHomePanel").classList.remove("on");
+  $("guideGesturePanel").classList.add("on");
+  $("guideOverlay").classList.add("show");
+  $("gameWrap").classList.remove("guideHomeOpen");
+  resetTransientInput(); // プレイヤーを止める（スティック・ダッシュを解除）
+}
+function enterTutHomePhase(){
+  tutGuidePhase = 2;
+  guideOpenKind = null;
+  gestureStep = 0;
+  $("guideGesturePanel").classList.remove("on");
+  $("guideOk").style.display = "none"; // ✓では進めない：本物のホームボタンを押させる
+  /* オーバーレイの薄暗がしは残したまま、ホームボタンだけを
+     オーバーレイの上へ持ち上げて光らせる（ホームボタン以外を
+     少し暗くして分かりやすくする） */
+  $("gameWrap").classList.add("guideHomeOpen");
+  $("menuBtn").classList.add("guidePulse");
+  resetTransientInput();
+}
+function finishTutGuide(){
+  if(tutGuidePhase !== 3) return;
+  tutGuidePhase = 0;
+  const cb = document.querySelector("#menuModal .closeBtn");
+  if(cb) cb.classList.remove("guidePulse");
+  const def = tutDef();
+  toast("チュートリアル完了！ 「" + (def ? def.name : "") + "」が 最初の相棒になったよ。これからは なかよし度100の子ごとに、連れて行くかを 自分で選べるよ", 3800);
+}
+/* タイトルへ戻る等でガイドを中断する時の後片付け */
+function cancelTutGuide(){
+  tutGuidePending = false;
+  tutGuideWait = 0;
+  if(tutGuidePhase === 0) return;
+  tutGuidePhase = 0;
+  guideOpenKind = null;
+  gestureStep = 0;
+  $("guideOverlay").classList.remove("show");
+  $("guideGesturePanel").classList.remove("on");
+  $("guideHomePanel").classList.remove("on");
+  $("guideOk").style.display = "";
+  $("gameWrap").classList.remove("guideHomeOpen");
+  $("menuBtn").classList.remove("guidePulse");
+  const cb = document.querySelector("#menuModal .closeBtn");
+  if(cb) cb.classList.remove("guidePulse");
 }
 $("tutOk").addEventListener("click", tutFinishBasics);
 $("tutSkip").addEventListener("click", tutFinishBasics);
@@ -6413,7 +6579,8 @@ const keys = {};
 function anyOverlayOpen(){
   return !!document.querySelector(".modal.open")
     || $("discoverDex").classList.contains("open")
-    || $("celebrate").classList.contains("open");
+    || $("celebrate").classList.contains("open")
+    || $("pauseOverlay").classList.contains("show");
 }
 
 /* ================= モーダル ================= */
@@ -6432,8 +6599,20 @@ function closeModal(id){
   if(MENU_PANELS[id]) setTimeout(()=>{ if(!document.querySelector(".modal.open")) menuReturn = false; }, 0);
 }
 function userCloseModal(id){
+  /* 名前変更を開いている時の ×（や外側タップ）は、フィールドへ
+     出ずに、名前変更だけを閉じてメニュー（一覧）へ戻る */
+  if(id === "menuModal"){
+    const nb = $("menuNameBox");
+    if(nb && nb.classList.contains("open")){ nb.classList.remove("open"); return; }
+  }
   closeModal(id);
-  if(id === "menuModal"){ menuReturn = false; return; }
+  if(id === "menuModal"){
+    menuReturn = false;
+    /* チュートリアル拡張の最終段階：メニューを × で閉じられたら
+       操作ガイドは完了（finishTutGuide は後方で定義） */
+    if(typeof tutGuidePhase !== "undefined" && tutGuidePhase === 3 && typeof finishTutGuide === "function") finishTutGuide();
+    return;
+  }
   if(menuReturn && MENU_PANELS[id]){
     menuReturn = false;
     refreshMenu();
@@ -6784,7 +6963,7 @@ function nearestFriendNavTarget(){
 $("friendNavBtn").addEventListener("click", ()=>{
   if(friendNavId){ stopFriendNav(); toast("ナビを やめたよ", 1800); return; }
   const t = nearestFriendNavTarget();
-  if(!t){ toast("いまのステージには、探す子がいないよ（全員 だいすき か、まだ見つけていない子だけだよ）", 3400); return; }
+  if(!t){ toast("まだいないよ", 2200); return; }
   startFriendNav(t.def.id);
 });
 
@@ -8504,6 +8683,17 @@ function refreshMenu(){
   if(mns) mns.textContent = "いまは「" + museName() + "」";
 }
 $("menuBtn").addEventListener("click", ()=>{
+  /* チュートリアル拡張：ホームボタンを自分で押せたら、薄暗がしを
+     外してメニューを開き、次の段階（× を自分で押す）へ進める */
+  if(tutGuidePhase === 2){
+    tutGuidePhase = 3;
+    $("guideOverlay").classList.remove("show");
+    $("gameWrap").classList.remove("guideHomeOpen");
+    $("menuBtn").classList.remove("guidePulse");
+    $("guideOk").style.display = "";
+    const cb = document.querySelector("#menuModal .closeBtn");
+    if(cb) cb.classList.add("guidePulse");
+  }
   /* ホームの視覚ガイド中に本物のホームボタンが押されたら、ガイドを
      終えてメニューを開き、「きせかえ」を光らせて続きを案内する
      （ガイドの流れ：ホーム→きせかえ、の後半を実物で示す） */
@@ -8561,7 +8751,9 @@ function buildBag(){
   /* おやつの数が undefined と出ないよう、数値でない時は 0 として出す */
   const n = (typeof save.snacks === "number" && isFinite(save.snacks)) ? save.snacks : 0;
   $("bagSnackLine").textContent = "おやつ（マカロン）× " + n;
-  /* 入手アイテム（サーフボード／レアアイテム）の登録欄 */
+  /* 入手アイテム（サーフボード／レアアイテム）の登録欄。
+     表示するのは実際に手に入れたものだけ：未入手のアイテムの
+     イラストやヒント文は、所持品のように見えるため出さない */
   const box = $("bagItems");
   if(box){
     box.innerHTML = "";
@@ -8580,11 +8772,11 @@ function buildBag(){
     };
     if(it.surfboard) mk("サーフボード", "ゆうやけビーチで拾ったボード。池や海に入ると自動で乗って、水の上を自由に動き回れるよ。", "#ff8a5c");
     if(it.rare) mk("レアアイテム（未定）", "水のまんなかで見つけた、キラキラ光る宝物。", "#7ee6d2");
-    if(!it.surfboard){
-      const hint = document.createElement("p");
-      hint.className = "note"; hint.style.marginTop = "10px";
-      hint.textContent = "ゆうやけビーチの浜辺に、何か流れ着いているみたい…。";
-      box.appendChild(hint);
+    if(!it.surfboard && !it.rare){
+      const none = document.createElement("p");
+      none.className = "note"; none.style.marginTop = "10px";
+      none.textContent = "まだ アイテムは ないよ";
+      box.appendChild(none);
     }
   }
 }
@@ -8692,6 +8884,20 @@ $("settingsSheet").addEventListener("pointerdown", ev=>{ if(ev.target === $("set
   if(b) b.addEventListener("click", ()=>$("settingsSheet").classList.remove("open"));
 });
 
+/* ================= ポーズ（一時停止） =================
+   左上の「ポーズ」ピルで時間を止める。図鑑を読んでいる間と同じ
+   仕組みで update() を回さないため、gameTime・昼夜・キャラクターの
+   動きがすべて止まる。「つづける」で止まった所から再開する */
+let gamePaused = false;
+function setPaused(on){
+  if(on === gamePaused) return;
+  gamePaused = on;
+  if(on) resetTransientInput(); // 押しっぱなし（スティック・ダッシュ）を解除して止める
+  $("pauseOverlay").classList.toggle("show", on);
+}
+$("pauseBtn").addEventListener("click", ()=>{ if(started && !gamePaused) setPaused(true); });
+$("resumeBtn").addEventListener("click", ()=>setPaused(false));
+
 /* ================= メインループ ================= */
 let lastTs = 0, hudTimer = 0, frozenDayFrac = 0;
 function loop(ts){
@@ -8717,8 +8923,20 @@ function loop(ts){
   // これで時間もキャラクターも完全に止まる。描画だけは止まった時刻の
   // まま続け、閉じれば lastTs は毎フレーム更新済みなので dt が跳ねずに再開する。
   const dexReading = $("dexModal").classList.contains("open") || $("discoverDex").classList.contains("open");
-  if(!dexReading) frozenDayFrac = update(dt);
+  if(!dexReading && !gamePaused) frozenDayFrac = update(dt);
   draw(frozenDayFrac);
+  /* チュートリアル拡張：最初の相棒が そばまで移動してきたら、
+     プレイヤーを止めて操作ガイドを始める。到着が判定できない
+     場合に備え、待ち時間の上限でも必ず始める */
+  if(tutGuidePending){
+    tutGuideWait += dt;
+    const fe = entities.find(en=>en.def.id===TUTORIAL_ID);
+    const arrived = !!fe && dist(player.x, player.y, fe.x, fe.y) <= 170;
+    if((arrived && tutGuideWait >= 0.9) || tutGuideWait >= 4.5){
+      tutGuidePending = false;
+      beginTutGuide();
+    }
+  }
   // 発見の吹き出しは主人公に付けているので、表示中は毎フレーム追従させる
   if($("discoverBubble").classList.contains("show")) placeDiscoverBubble();
   hudTimer -= dt;
@@ -8917,6 +9135,8 @@ $("muteBtn").addEventListener("click", ()=>{
 });
 $("homeGameBtn").addEventListener("click", ()=>{
   menuReturn = false;
+  try{ cancelTutGuide(); }catch(e){} // チュートリアル拡張ガイドの実施中なら後片付けする
+  if(gamePaused) setPaused(false);
   persistSave();
   /* タイトルへ戻る時は、進行中のイベントも開いているお知らせ
      カードも、その場で静かに止める（タイトルの裏でイベントが
