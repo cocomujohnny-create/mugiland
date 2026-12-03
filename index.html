@@ -2863,6 +2863,7 @@ function ac(){
           /* 復帰したらスケジューラの時計を仕切り直して、BGMをすぐ鳴らし直す。
              音量もフェードインで戻す（急に開くとポップノイズになるため） */
           nextStepAt = 0;
+          audioNeedsRebuild = false; // 鳴る状態に戻れたので作り直し印は消す
           fadeInMaster();
         }
       }catch(e){}
@@ -2880,6 +2881,12 @@ function rebuildAudio(){
   if(old && old.state !== "closed"){ try{ const p = old.close(); if(p && p.catch) p.catch(()=>{}); }catch(e){} }
   nextStepAt = 0;
   ac();
+  /* ジェスチャの外で作り直すと、新しい AudioContext が "suspended" の
+     まま始まって、その場では鳴らせないことがある（選択画面で操作の
+     合間に時計凍結を検出して作り直した場合など）。その印を残しておき、
+     次のタップやステップ移動で、ジェスチャの中から作り直して
+     確実に鳴らす */
+  if(AC && AC.state !== "running") audioNeedsRebuild = true;
 }
 function tone(freq, dur, opt){
   if(mutedFlag) return;
@@ -3038,6 +3045,9 @@ function musicTick(){
     nextStepAt = 0;
     return;
   }
+  /* マスターゲインが絞られたまま固まっていると、スケジューラが
+     回っていても無音になる。画面が見えていて鳴るべき状態なら開け直す */
+  if(!document.hidden && masterGainNode && masterGainNode.gain.value < 0.05) fadeInMaster();
   /* イベント中は夜でも専用BGMを流す（発生に気づけるようにするため。
      通常のステージ曲は従来どおり夜は虫の音に譲る） */
   const shouldPlay = musicOn && save.music && !mutedFlag && (!isNightNow || evMusicOn);
@@ -3764,17 +3774,6 @@ function drawMugiSprite(c, def, o){
   c.fillStyle = base;
   const happy = !!o.happy;
   for(const pair of [[-18.2, armSwing], [18.2, -armSwing]]){
-    if(o.peace && pair[0] > 0){
-      /* ピース：右腕を頭の横まで上げて、指でVサインを作る
-         （✌の絵文字を浮かせるのではなく、腕と指そのものを描く） */
-      c.beginPath(); c.ellipse(19.5, -19, 4, 9.5, -0.5, 0, Math.PI * 2); c.fill();
-      for(const fa of [-0.42, 0.42]){
-        c.save(); c.translate(23.5, -27.5); c.rotate(fa);
-        c.beginPath(); c.ellipse(0, -3.2, 1.5, 3.6, 0, 0, Math.PI * 2); c.fill();
-        c.restore();
-      }
-      continue;
-    }
     c.beginPath();
     if(happy) c.ellipse(pair[0], -6, 4, 8.6, pair[0] < 0 ? 0.55 : -0.55, 0, Math.PI * 2);
     else c.ellipse(pair[0], 3.5 + pair[1], 4, 9.6, pair[0] < 0 ? 0.1 : -0.1, 0, Math.PI * 2);
@@ -4032,7 +4031,7 @@ function drawPlayer(c, p, t){
   drawHeroSkinBack(c, dp, heroSkin);
   if(save.hero === "boy") drawBoy(c, dp, t); else drawKid(c, dp, t);
   drawHeroSkinFront(c, dp, heroSkin);
-  if(p.pose === "peace") drawPeacePose(c);
+  if(p.pose === "banzai") drawBanzaiPose(c);
   c.restore();
   // しのび足タグ（頭の上が -48 付近なので、少し上に出す）
   if(p.sneak){
@@ -4046,23 +4045,28 @@ function drawPlayer(c, p, t){
     c.restore();
   }
 }
-/* ピースポーズ（ながれぼし写真の成功時）：右腕を顔の横まで上げて、
-   指でVサインを作る。✌の絵文字を浮かせるのではなく、主人公自身の
-   腕と指でポーズを取る。座標系は drawPlayer 本体と同じ */
-function drawPeacePose(c){
+/* バンザイポーズ（イベント成功時の演出パターン0）：両腕を頭の横まで
+   まっすぐ上げて、両手を開く。以前のピース（Vサイン）は分かりにくい
+   という声で廃止し、成功ごとに切り替わる3パターンの1つ目にした。
+   座標系は drawPlayer 本体と同じ */
+function drawBanzaiPose(c){
   const skinCol = "#ffd9b3";
   const sleeveCol = (typeof save !== "undefined" && save.hero === "boy") ? "#f7cf5a" : "#fff6de";
   c.save();
-  c.strokeStyle = skinCol; c.lineWidth = 4.6; c.lineCap = "round";
-  c.beginPath(); c.moveTo(10.5, -16.5); c.quadraticCurveTo(15.5, -23.5, 16.8, -30.5); c.stroke();
-  c.fillStyle = sleeveCol;
-  c.beginPath(); c.ellipse(10.6, -18.2, 4.5, 3.9, 0.4, 0, Math.PI * 2); c.fill();
-  c.fillStyle = skinCol;
-  c.beginPath(); c.arc(17, -31.5, 2.7, 0, Math.PI * 2); c.fill();
-  for(const fa of [-0.45, 0.45]){
-    c.save(); c.translate(17, -33); c.rotate(fa);
-    c.beginPath(); c.ellipse(0, -3.1, 1.3, 3.3, 0, 0, Math.PI * 2); c.fill();
-    c.restore();
+  c.lineCap = "round";
+  for(const sd of [-1, 1]){
+    c.strokeStyle = skinCol; c.lineWidth = 4.6;
+    c.beginPath(); c.moveTo(sd * 10.5, -16.5); c.quadraticCurveTo(sd * 15.5, -24, sd * 16.8, -31.5); c.stroke();
+    c.fillStyle = sleeveCol;
+    c.beginPath(); c.ellipse(sd * 10.6, -18.2, 4.5, 3.9, sd * 0.4, 0, Math.PI * 2); c.fill();
+    /* 開いた手のひら：丸＋小さな指3本（Vサインにはしない） */
+    c.fillStyle = skinCol;
+    c.beginPath(); c.arc(sd * 17, -32.5, 2.9, 0, Math.PI * 2); c.fill();
+    for(const fa of [-0.5, 0, 0.5]){
+      c.save(); c.translate(sd * 17, -34); c.rotate(fa * sd);
+      c.beginPath(); c.ellipse(0, -2.4, 1.15, 2.6, 0, 0, Math.PI * 2); c.fill();
+      c.restore();
+    }
   }
   c.restore();
 }
@@ -6570,6 +6574,24 @@ function drawMinimap(){
     c.beginPath(); c.arc(e.x * sx, e.y * sy, isNav ? 4.8 + Math.sin(gameTime * 6) * 1 : 3, 0, Math.PI * 2); c.fill();
     if(isNav){ c.strokeStyle = "#ffffff"; c.lineWidth = 1.6; c.stroke(); }
   }
+  /* 未入手のサーフボード（ゆうやけビーチの浜辺）：むぎの丸い点とは
+     見分けがつくよう、点ではなくボード型のオレンジマーカー＋
+     白い輪のパルスで示す。入手すると surfboardObj が消えるので、
+     マーカーも一緒に消える */
+  if(surfboardObj){
+    const bx = surfboardObj.x * sx, by = surfboardObj.y * sy;
+    c.save(); c.translate(bx, by);
+    c.strokeStyle = "rgba(255,255,255," + (0.65 + 0.35 * Math.sin(gameTime * 5)).toFixed(3) + ")";
+    c.lineWidth = 1.6;
+    c.beginPath(); c.arc(0, 0, 6.6 + Math.sin(gameTime * 5) * 1.1, 0, Math.PI * 2); c.stroke();
+    c.rotate(-0.6);
+    c.fillStyle = "#ff8a5c";
+    c.beginPath(); c.ellipse(0, 0, 6.8, 2.7, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = "#ffffff"; c.lineWidth = 1.1; c.stroke();
+    c.fillStyle = "#2f9e8f";
+    c.beginPath(); c.ellipse(0, 0, 6.8, 0.85, 0, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
   c.fillStyle = "#ffffff"; c.strokeStyle = "#2f5233"; c.lineWidth = 1.4;
   c.beginPath(); c.arc(player.x * sx, player.y * sy, 4, 0, Math.PI * 2); c.fill(); c.stroke();
 }
@@ -7549,16 +7571,29 @@ function draw(dayFrac){
     }});
   }
   drawables.push({ y: player.y + 3, f: ()=>{
-    /* イベント成功の記念ポーズ中は主人公を正面（下向き）にして描く：
-       ながれぼし写真は「2人でピース」、ジャンピングのキャッチ後は
-       正面を向いて むぎ を抱っこする構えになる */
+    /* イベント成功の記念演出中は主人公を正面（下向き）にして描く。
+       演出は成功ごとに切り替わる3パターン（ea.fx。ピースポーズは廃止）：
+       0＝両手を上げてバンザイ＋一緒にジャンプ、1＝くるっと1回転、
+       2＝音符と花びらの中で ゆらゆら。ジャンピングのキャッチ後は
+       抱っこの構えを保ち、パターンの違いは周りのパーティクルで出す */
     const ea = evState.active;
     if(ea && ea.done && (ea.type === "star" || ea.type === "jump")){
       const pd = player.dir, pp = player.pose;
+      const fx = ea.fx || 0;
+      const el = 2.4 - ea.celebT; // 成功してからの経過秒
+      let hopY = 0, rot = 0;
+      if(ea.type === "star"){
+        if(fx === 0) hopY = -Math.abs(Math.sin(gameTime * 6)) * 7;
+        else if(fx === 1 && el < 1.15){ const k = Math.min(1, el / 1.15); rot = Math.PI * 2 * (1 - Math.pow(1 - k, 3)); }
+        else if(fx === 2) rot = Math.sin(gameTime * 3.2) * 0.07;
+      }
+      g.save();
+      if(hopY || rot){ g.translate(player.x, player.y - 14); g.translate(0, hopY); if(rot) g.rotate(rot); g.translate(-player.x, -(player.y - 14)); }
       player.dir = "down";
-      player.pose = ea.type === "star" ? "peace" : null;
+      player.pose = (ea.type === "star" && fx === 0) ? "banzai" : null;
       drawPlayer(g, player, gameTime);
       player.dir = pd; player.pose = pp;
+      g.restore();
     } else drawPlayer(g, player, gameTime);
   }});
   drawables.sort((a,b)=>a.y-b.y);
@@ -7586,6 +7621,11 @@ function draw(dayFrac){
       g.save(); g.translate(p.x, p.y); g.globalAlpha = k;
       g.fillStyle = p.noteCol || "#f27ba7"; g.font = "900 15px 'Zen Maru Gothic',sans-serif"; g.textAlign = "center";
       g.fillText("♪", 0, 0); g.restore();
+    } else if(p.kind === "petal"){
+      /* 桜の花びら：小さなピンクの楕円が、くるくる回りながら横に揺れて舞う */
+      g.save(); g.translate(p.x + Math.sin(p.t * 5 + (p.spin || 0)) * 3, p.y); g.rotate((p.spin || 0) + p.t * 2.6); g.globalAlpha = k;
+      g.fillStyle = "#f7a8c4";
+      g.beginPath(); g.ellipse(0, 0, 4.6, 2.8, 0, 0, Math.PI * 2); g.fill(); g.restore();
     } else {
       g.save(); g.globalAlpha = k*0.55; g.fillStyle = "#bfe6f5";
       g.beginPath(); g.arc(p.x, p.y, 4 + p.t*7, 0, Math.PI*2); g.fill(); g.restore();
@@ -7792,7 +7832,7 @@ function draw(dayFrac){
    30秒後、2回目以降は90秒ごとに1つ発生する。内容はステージで変わる：
    ・find … 制限時間内に指定の むぎ を探す（ワイプ＋ピンクの矢印と輪でナビ）
    ・star … ながれぼし むぎ と一緒に写真（近くに来た瞬間に画面をタップ。
-     成功すると主人公も ながれぼし もピースする）
+     成功すると主人公と ながれぼし で お祝い演出（成功ごとに3パターン切替））
    ・mini … ミニむぎ大量発生（制限時間内に5匹見つける）
    ・jump … うさ耳のジャンピングむぎ を、着地した瞬間に そばで キャッチ
      （成功すると2人でニッコリ）
@@ -7996,18 +8036,42 @@ function startEvent(force){
   fanfareSnd();
   toast("イベント発生！ " + a.text, 2600);
 }
+/* 成功エフェクトは3パターンを成功ごとに順番に切り替える
+   （ピースポーズは分かりにくいという声で廃止）：
+   0＝バンザイジャンプ＋ハート、1＝星のキラキラバースト＋くるっと回転、
+   2＝音符と花びらが舞う */
+let evFxSeq = 0;
+function evFxBurst(fx, x, y){
+  if(fx === 0){
+    hearts(x, y, 7);
+  } else if(fx === 1){
+    for(let i = 0; i < 12; i++){
+      const an = Math.random() * Math.PI * 2, sp = 30 + Math.random() * 46;
+      particles.push({ kind: "star", x, y: y - 26, vx: Math.cos(an) * sp, vy: Math.sin(an) * sp - 26, life: 0.95, t: 0 });
+    }
+    particles.push({ kind: "ring", x, y: y + 10, vx: 0, vy: 0, life: 0.9, t: 0 });
+  } else {
+    for(let i = 0; i < 6; i++) particles.push({ kind: "note", x: x + (Math.random()-0.5)*44, y: y - 50 - Math.random()*14, vx: (Math.random()-0.5)*12, vy: -24 - Math.random()*12, life: 1.1, t: 0, noteCol: Math.random() < 0.5 ? "#f27ba7" : "#e8a33c" });
+    for(let i = 0; i < 7; i++) particles.push({ kind: "petal", x: x + (Math.random()-0.5)*52, y: y - 46 - Math.random()*20, vx: (Math.random()-0.5)*16, vy: -12 - Math.random()*10, life: 1.25, t: 0, spin: Math.random() * 6 });
+  }
+}
 function evSucceed(){
   const a = evState.active; if(!a || a.done) return;
   fanfareSnd();
+  a.fx = evFxSeq % 3; evFxSeq++;
   if(a.type === "star" || a.type === "jump"){
     a.done = true; a.celebT = 2.4;
-    $("evProg").textContent = a.type === "star" ? "やった！ 2人でピース！" : "キャッチ成功！ 2人でニッコリ！";
+    const partner = a.type === "star" ? a.star : a.jumper;
+    evFxBurst(a.fx, player.x, player.y);
+    if(partner) evFxBurst(a.fx, partner.x, partner.y);
+    $("evProg").textContent = a.type === "star"
+      ? ["やった！ 2人でバンザイジャンプ！", "やった！ 2人でくるっと大成功！", "やった！ 2人で お祝いダンス！"][a.fx]
+      : "キャッチ成功！ 2人でニッコリ！";
     $("evTime").innerHTML = '<span class="ico">' + ICO.star + "</span>";
-    if(a.type === "jump"){ a.jumper.h = 0; a.jumper.air = false; hearts(a.jumper.x, a.jumper.y, 7); }
-    hearts(player.x, player.y, 6);
+    if(a.type === "jump"){ a.jumper.h = 0; a.jumper.air = false; }
     return;
   }
-  hearts(player.x, player.y, 6);
+  evFxBurst(a.fx, player.x, player.y);
   finishEvent(true);
 }
 function finishEvent(success){
@@ -8049,6 +8113,15 @@ function updateEvent(dt){
     if(a.type === "star"){ a.star.x = player.x + 74; a.star.y = player.y - 6; }
     /* キャッチ成功後は、ジャンピングむぎ を主人公の正面（抱っこの位置）に固定する */
     if(a.type === "jump"){ a.jumper.x = player.x; a.jumper.y = player.y + 16; a.jumper.h = 0; a.jumper.air = false; }
+    /* 成功エフェクトの継続パーティクル：パターン（a.fx）ごとに
+       ハート／キラキラ／音符と花びら を出し続けて、演出の間も
+       華やかさが途切れないようにする */
+    const fx = a.fx || 0;
+    if(fx === 0 && Math.random() < dt * 7) hearts(player.x + (Math.random()-0.5)*30, player.y + 10, 1);
+    else if(fx === 1 && Math.random() < dt * 9) particles.push({ kind: "star", x: player.x + (Math.random()-0.5)*70, y: player.y - 30 - Math.random()*26, vx: (Math.random()-0.5)*12, vy: -14 - Math.random()*12, life: 0.85, t: 0 });
+    else if(fx === 2 && Math.random() < dt * 8) particles.push(Math.random() < 0.5
+      ? { kind: "note", x: player.x + (Math.random()-0.5)*56, y: player.y - 52, vx: (Math.random()-0.5)*10, vy: -22 - Math.random()*10, life: 1, t: 0, noteCol: Math.random() < 0.5 ? "#f27ba7" : "#e8a33c" }
+      : { kind: "petal", x: player.x + (Math.random()-0.5)*56, y: player.y - 48, vx: (Math.random()-0.5)*14, vy: -10 - Math.random()*8, life: 1.2, t: 0, spin: Math.random() * 6 });
     if(a.celebT <= 0) finishEvent(true);
     return;
   }
@@ -8198,9 +8271,19 @@ function drawEventWorld(g){
     gr.addColorStop(0, "rgba(255,240,170,0.75)"); gr.addColorStop(1, "rgba(255,240,170,0)");
     g.fillStyle = gr; g.beginPath(); g.arc(0, -16, 52, 0, Math.PI * 2); g.fill();
     g.translate(0, -16);
-    /* 成功時は ニッコリ（happy）＋右腕を上げてピース（peace）。
-       ✌の絵文字を浮かせるのではなく、キャラ自身の腕と指で作る */
-    drawMugiSprite(g, evStarDef, { t: gameTime, happy: a.done, peace: a.done, joyHop: a.done ? -Math.abs(Math.sin(gameTime * 6)) * 6 : 0 });
+    /* 成功時の演出は主人公と揃えた3パターン（a.fx。ピースは廃止）：
+       0＝一緒にバンザイジャンプ、1＝くるっと1回転、2＝ゆらゆら揺れる。
+       表情はどれも ニッコリ（happy） */
+    const fx = a.fx || 0;
+    const el = 2.4 - (a.celebT || 0); // 成功してからの経過秒
+    let spin = 0, hop = 0;
+    if(a.done){
+      if(fx === 0) hop = -Math.abs(Math.sin(gameTime * 6)) * 6;
+      else if(fx === 1){ if(el < 1.15){ const k = Math.min(1, el / 1.15); spin = Math.PI * 2 * (1 - Math.pow(1 - k, 3)); } }
+      else { hop = -Math.abs(Math.sin(gameTime * 3.2)) * 2.5; spin = Math.sin(gameTime * 3.2) * 0.09; }
+    }
+    if(spin){ g.save(); g.rotate(spin); drawMugiSprite(g, evStarDef, { t: gameTime, happy: true, joyHop: hop }); g.restore(); }
+    else drawMugiSprite(g, evStarDef, { t: gameTime, happy: a.done, joyHop: hop });
     g.restore();
   }
 }
@@ -8952,6 +9035,21 @@ setHero(save.hero, false);
    せってい の「見た目」からは見た目ステップを開き直せて、
    選んだらホームへ戻る（stepReturn）。 */
 let titleStep = 3, stepReturn = false;
+/* 選択ステップを移動するたびに、BGMが鳴っているか確認し、止まって
+   いたら鳴らし直す。ステップ移動は必ずタップ（ジェスチャ）の中から
+   呼ばれるので、iOS Safari でも AudioContext の再開・作り直しが
+   確実に通る。まだ一度もタップしていない初回表示では何もしない
+   （自動再生はブラウザが許可しないため、最初のタップで
+   armTitleMusic が開始する）。音楽の ON/OFF 判定は musicTick が
+   save.music を見て行うので、オフ設定なら鳴らさない */
+function ensureStepMusic(){
+  if(!titleMusicArmed) return;
+  const wasRunning = !!(typeof AC !== "undefined" && AC && AC.state === "running");
+  startMusic();
+  if(audioNeedsRebuild){ audioNeedsRebuild = false; rebuildAudio(); }
+  else resumeAudio(true);
+  if(!wasRunning) nextStepAt = 0;
+}
 function refreshChangeLabels(){
   const lk = $("changeLookBtn");
   if(lk){ try{ lk.textContent = "見た目：" + partnerLook().name; }catch(e){} }
@@ -8961,6 +9059,7 @@ function refreshChangeLabels(){
 function goTitleStep(n, ret){
   if(typeof ret === "boolean") stepReturn = ret;
   titleStep = n;
+  ensureStepMusic(); // ステップ遷移のたびにBGMの再生状態を確かめる
   const ts = $("titleScreen");
   ts.setAttribute("data-step", String(n));
   ts.scrollTop = 0;
