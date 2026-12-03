@@ -326,6 +326,9 @@
     border:2px solid #d8cba6; border-radius:14px; background:#fff; color:#2f5233;
     padding:8px 2px 7px; display:flex; flex-direction:column; align-items:center; gap:1px;
     line-height:1.3; min-height:0; overflow:hidden;
+    /* 主人公カードと同じく、選択の太枠は即時表示（トランジション
+       遅延なし・タップ遅延なし） */
+    transition:none; touch-action:manipulation;
   }
   .lookBtn canvas{ width:84px; height:70px; display:block; }
   /* 「ミルクティー」など長い名前が枠からはみ出さないよう、名前は
@@ -505,6 +508,10 @@
     flex:1 1 0; min-height:52px; border:2px solid #d8cba6; border-radius:13px;
     background:#fff; color:#2f5233; padding:6px 6px 5px; line-height:1.3;
     display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;
+    /* 選択の太枠（金の枠）はタップした瞬間に付くこと。枠まわりの
+       トランジションは付けない（遅延ゼロ）。touch-action で
+       ダブルタップズーム待ちのタップ遅延も消す */
+    transition:none; touch-action:manipulation;
   }
   .modeBtn .mIco{ font-size:19px; line-height:1.1; }
   .modeBtn .mName{ font-size:14.5px; font-weight:900; }
@@ -9192,14 +9199,27 @@ function drawChangeHeroIcon(){
   const h = $("changeHeroBtn");
   if(h) h.setAttribute("aria-label", "主人公：" + (save.hero === "boy" ? "男の子" : "女の子") + "（タップでかえられる）");
 }
+/* 選択の太枠（金の枠）だけを付け替える軽い処理。指が触れた瞬間
+   （pointerdown）に真っ先に呼んで枠を描き、プレビュー描画や保存
+   などの重い処理は click 側（setHero）に任せる。以前は click で
+   まとめて処理していたため、指を離すまで＋重い処理が終わるまで
+   枠が付かず、ラグに見えていた */
+function paintHeroSel(hero){
+  const b = $("heroBoyBtn"), gl = $("heroGirlBtn");
+  if(b){ b.classList.toggle("sel", hero === "boy"); b.setAttribute("aria-pressed", hero === "boy" ? "true" : "false"); }
+  if(gl){ gl.classList.toggle("sel", hero !== "boy"); gl.setAttribute("aria-pressed", hero !== "boy" ? "true" : "false"); }
+}
 function setHero(hero, persist){
   save.hero = hero === "boy" ? "boy" : "girl";
-  const b = $("heroBoyBtn"), gl = $("heroGirlBtn");
-  if(b){ b.classList.toggle("sel", save.hero === "boy"); b.setAttribute("aria-pressed", save.hero === "boy" ? "true" : "false"); }
-  if(gl){ gl.classList.toggle("sel", save.hero !== "boy"); gl.setAttribute("aria-pressed", save.hero !== "boy" ? "true" : "false"); }
+  paintHeroSel(save.hero);
   drawChangeHeroIcon();
   if(persist){ persistSave(); try{ popSnd(save.hero === "boy" ? 1.1 : 1.3); }catch(e){} }
 }
+$("heroBoyBtn").addEventListener("pointerdown", ()=>{ paintHeroSel("boy"); });
+$("heroGirlBtn").addEventListener("pointerdown", ()=>{ paintHeroSel("girl"); });
+/* 指が滑ってキャンセルされた時は、確定済みの選択へ枠を戻す */
+$("heroBoyBtn").addEventListener("pointercancel", ()=>{ paintHeroSel(save.hero); });
+$("heroGirlBtn").addEventListener("pointercancel", ()=>{ paintHeroSel(save.hero); });
 $("heroBoyBtn").addEventListener("click", ()=>{ setHero("boy", true); save.heroChosen = true; persistSave(); advanceAfterHero(); });
 $("heroGirlBtn").addEventListener("click", ()=>{ setHero("girl", true); save.heroChosen = true; persistSave(); advanceAfterHero(); });
 drawHeroPreviews();
@@ -9872,6 +9892,16 @@ function markLookSel(){
     b.setAttribute("aria-pressed", on ? "true" : "false");
   });
 }
+/* 指が触れた瞬間（pointerdown）に、指定した見た目のカードへだけ
+   選択の太枠を付け替える軽い処理。セーブやプレビュー描画などの
+   重い処理は click 側（decideLook）があとから行う */
+function paintLookSel(id){
+  document.querySelectorAll(".lookBtn").forEach(b=>{
+    const on = b.dataset.look === id;
+    b.classList.toggle("sel", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
 function buildLookGrid(){
   const grid = $("lookGrid"); if(!grid) return;
   if(grid.children.length){ markLookSel(); return; }
@@ -9884,6 +9914,9 @@ function buildLookGrid(){
     const nm = document.createElement("span"); nm.className = "lName"; nm.textContent = p.name;
     const sb = document.createElement("span"); sb.className = "lSub"; sb.textContent = p.sub;
     b.appendChild(cvEl); b.appendChild(nm); b.appendChild(sb);
+    /* 枠は指が触れた瞬間に先に付ける（click の重い処理を待たない） */
+    b.addEventListener("pointerdown", ()=>{ paintLookSel(p.id); });
+    b.addEventListener("pointercancel", ()=>{ markLookSel(); });
     b.addEventListener("click", ()=>decideLook(p.id));
     grid.appendChild(b);
     /* プレビューは、相棒の元データに そのプリセットの見た目だけを
@@ -9927,9 +9960,10 @@ function drawLookMuse(){
 function decideLook(id){
   const p = PARTNER_LOOKS.find(l=>l.id === id) || PARTNER_LOOKS[0];
   save.partnerLook = p.id;
+  /* 枠の付け替えを、見た目適用・保存・プレビュー描画より先に行う */
+  markLookSel();
   applyPartnerLook();
   persistSave();
-  markLookSel();
   drawLookMuse();
   refreshChangeLabels();
   try{ popSnd(1.35); }catch(e){}
