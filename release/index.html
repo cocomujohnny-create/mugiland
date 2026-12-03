@@ -1480,7 +1480,8 @@
     left:calc(10px + env(safe-area-inset-left)); top:calc(96px + env(safe-area-inset-top)); bottom:auto;
     width:auto;
     transform:translateY(6px); opacity:0; pointer-events:none;
-    transition:opacity .25s, transform .25s;
+    /* release-31：表示を速く感じられるようフェードも短くする */
+    transition:opacity .12s, transform .12s;
     background:rgba(255,253,246,.97); color:#2e4630; border:2px solid #f2a4c0; border-radius:16px;
     /* release-21：バナーが大きくて相棒の むぎ を隠してしまうことが
        あったため、幅と文字を少し詰めて視界を広げる（相棒には別途
@@ -1510,7 +1511,7 @@
     #tutSkip{ margin-top:1px; }
   }
   @media (prefers-reduced-motion: reduce){
-    #tutBanner{ transition:opacity .25s; transform:translateY(0); }
+    #tutBanner{ transition:opacity .12s; transform:translateY(0); }
     #tutBanner.show{ transform:translateY(0); }
   }
   @media (prefers-reduced-motion: reduce) and (orientation:landscape) and (max-height:560px){
@@ -6545,7 +6546,8 @@ const TUT_ID = "mugi";
 let tutActive = false, tutStep = -1, tutInteracts = 0, tutMoodDone = false;
 let tutStartPos = null, tutSatNudged = false, tutChoiceOpen = false;
 /* release-24：開始直後の「ようこそ」トーストが消えるまで、説明カードの
-   表示を遅らせるための予約（時刻とタイマー） */
+   表示を遅らせるための予約（時刻とタイマー）
+   release-31：「ようこそ」の後回し（release-28）で待ちは 120ms に短縮済み */
 let tutBannerHoldUntil = 0, tutBannerHoldTimer = null;
 function tutPartnerEnt(){ return entities.find(en=>en.def.id===TUT_ID); }
 /* release-28：開始直後の「○○ランドへ ようこそ！」トーストは、チュートリアル
@@ -6590,8 +6592,12 @@ function startTutorial(step){
   tutDayHold = true; /* チュートリアル中は夜にならない */
   /* release-24：開始と同時に「〜ランドへ ようこそ！」のトーストが出るが、
      説明カードと重なって両方読めなかった。トーストが消えるまで
-     カードの表示を遅らせる（案内自体は tutSetStep が予約して出す） */
-  tutBannerHoldUntil = Date.now() + 2750;
+     カードの表示を遅らせる（案内自体は tutSetStep が予約して出す）
+     release-31：release-28 で「ようこそ」はステップ2まで後回しになり、
+     開始直後には出なくなったので、長い待ちは不要になった。説明文が
+     遅いという声に応えて、紙芝居のフェードが始まる程度のごく短い
+     間だけ残し、ほぼすぐ全文が読めるようにする */
+  tutBannerHoldUntil = Date.now() + 120;
   /* 旧仕様で「満足」状態のまま保存されていた場合の救済：
      チュートリアルの子は待ち時間なしで遊べる状態に戻す */
   const tp0 = save.friendship[TUT_ID]; if(tp0) tp0.sat = false;
@@ -6615,7 +6621,8 @@ function tutSetStep(n){
   st.textContent = label;
   tx.textContent = text;
   tx.dataset.tutSat = "";
-  /* release-24：ようこそトーストの表示中はカードを出さず、消えてから出す */
+  /* release-24／31：カード表示の予約。release-31 以降、開始時の待ちは
+     ごく短いので、どのステップの説明文もほぼすぐ表示される */
   clearTimeout(tutBannerHoldTimer);
   const holdMs = tutBannerHoldUntil - Date.now();
   if(holdMs > 0){
@@ -7078,14 +7085,17 @@ function storyTypeText(text){
   const caret = document.createElement("span");
   caret.className = "storyCaret"; caret.setAttribute("aria-hidden", "true");
   el.appendChild(txt); el.appendChild(caret);
+  /* release-31：文字送りを速くする（1回で4文字ずつ・間隔も短縮）。
+     1ページ全文（約50文字）が 0.2秒ほどで読めるようにし、
+     チュートリアル説明文と同じく「ほぼすぐ全文が読める」基準にそろえる */
   storyTypeTimer = setInterval(()=>{
-    n++;
+    n += 4;
     txt.nodeValue = storyFullText.slice(0, n);
     if(n >= storyFullText.length){
       clearInterval(storyTypeTimer); storyTypeTimer = 0;
-      setTimeout(()=>{ if(caret.parentNode) caret.remove(); }, 900);
+      setTimeout(()=>{ if(caret.parentNode) caret.remove(); }, 350);
     }
-  }, 34);
+  }, 14);
 }
 /* release-15：紙芝居2ページ目の「三毛がらは、その子だけの特別なしるし」は、
    選んだ見た目に合わせて出し分ける。三毛（みけ）のときだけ元の文のまま、
