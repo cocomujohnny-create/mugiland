@@ -970,16 +970,6 @@
     max-width:72vw; text-align:left; box-shadow:0 2px 6px rgba(46,70,48,.25);
   }
   #talkText:empty{ display:none; }
-  /* 探し物ヒント（「原っぱのどこかに…」の案内）：画面下の会話バーでは
-     指や他のアイコンに隠れやすいため、左上のHUDピル列の末尾に出す */
-  #exploreHint{
-    display:none; flex:0 1 auto; order:90; max-width:min(82vw, 340px);
-    background:rgba(47,82,51,.62); color:#fff7e0;
-    font-size:12px; font-weight:700; line-height:1.5;
-    border-radius:14px; padding:5px 13px;
-    box-shadow:0 2px 6px rgba(46,70,48,.25); white-space:normal;
-  }
-  #exploreHint.show{ display:block; }
   /* なでる／おやつ／あそぶ（＋ついてくる）：縦・横どちらの画面でも
      横画面方式に統一し、右側の縦並びクラスタとして置く。
      会話バーからは切り離し（position:fixed）、しのび足／ダッシュの
@@ -1372,7 +1362,6 @@
   /* 横画面（高さが低い）では上の文字表示をコンパクトにして視界を広くする */
   @media (orientation: landscape) and (max-height: 540px){
     #hudLeft{ right:calc(240px + env(safe-area-inset-right)); gap:4px; flex-direction:row; flex-wrap:wrap; align-items:center; }
-    #exploreHint{ flex:1 1 100%; max-width:none; }
     .pill{ font-size:11.5px; padding:3px 9px; }
     /* 横画面で一律に小さくしても、図鑑だけは目立つ大きさを保つ */
     .pill.dex{ font-size:13px; padding:5px 11px; }
@@ -1395,7 +1384,7 @@
        talkBar の実高さ（＝カメラ逃がしに使う talkBarH）は細いピル分だけになり、
        逃がし計算もそのまま正しく効く。fixed の基準を画面にするため、
        親の talkBar は transform を外す（transform があると fixed が親基準になる）。 */
-    /* 横画面では会話バー（「原っぱのどこかに…」の案内と、名前＋好感度ゲージのピル）を
+    /* 横画面では会話バー（名前＋好感度ゲージのピル）を
        左下から左上へ移す。両手持ちでは左親指が左下にかかり、バーに触れて
        操作の邪魔になるため。上部HUDのピル列のすぐ下に置く */
     #talkBar{
@@ -1986,7 +1975,6 @@
     <button class="pill testClearBtn" id="testClearBtn" type="button" style="display:none"><span class="ico" data-ico="star"></span> クリア演出</button>
     <button class="pill testClearBtn" id="testGrandBtn" type="button" style="display:none"><span class="ico" data-ico="crown"></span> コンプ演出</button>
     <button class="pill testClearBtn" id="testDanceBtn" type="button" style="display:none"><span class="ico" data-ico="note"></span> なかよしコンプ演出</button>
-    <span id="exploreHint">原っぱのどこかに むぎがいるよ。歩いて探してみよう（むぎを直接タッチしても反応するよ）</span>
   </div>
 
   <!-- 右上は「メニュー」ボタンだけに絞る（図鑑・ステージ・もちもの・
@@ -4934,15 +4922,10 @@ function updateTalkBar(){
     $("talkName").style.display = "none";
     $("talkActions").style.display = "none";
     $("talkText").style.display = "none";
-    /* 「原っぱのどこかに…」の案内は、画面下の会話バーではなく
-       左上のHUDピル列（#exploreHint）に出す */
-    const eh = $("exploreHint");
-    if(eh){ eh.textContent = nameSub("原っぱのどこかに むぎがいるよ。歩いて探してみよう（むぎを直接タッチしても反応するよ）"); eh.classList.add("show"); }
     talkBarH = $("talkBar").offsetHeight || 0;
     if(typeof layoutTutCard === "function") layoutTutCard();
     return;
   }
-  const ehT = $("exploreHint"); if(ehT) ehT.classList.remove("show");
   const prog = save.friendship[e.def.id];
   const met = save.met.includes(e.def.id);
   $("talkName").style.display = "";
