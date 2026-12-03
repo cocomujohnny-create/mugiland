@@ -317,7 +317,7 @@
     #titleScreen[data-step="4"]{ display:flex; flex-direction:column; align-items:center; justify-content:flex-start; }
     #titleScreen[data-step="4"] .title-info{ align-self:center; }
   }
-  /* ============ 相棒の見た目プリセット（6択） ============ */
+  /* ============ 相棒の見た目プリセット（7択） ============ */
   .lookGrid{
     display:grid; grid-template-columns:repeat(auto-fit, minmax(102px, 1fr));
     gap:8px; width:100%;
@@ -2545,7 +2545,7 @@
         <li><b>ステージ</b>：むぎ を全員見つけるとコンプリート！ 次のステージが開くよ。全5ステージあるよ</li>
         <li><b>図鑑登録</b>：新しい むぎ を見つけると図鑑が開いて、その むぎ の紹介文が読めるよ。「あそびつづける」を押すと遊びに戻るよ（読み終えていなくても、右上の ✕ でも閉じられるよ）</li>
         <li><b>なかよし度</b>：「ついてくる」は、最初の むぎ は50から、それ以外の むぎ は だいすき（100）になってから えらべるよ（その子に近づいて「ついてくる」ボタンを押してね。勝手には ついてこないよ）。80で 特技と特別な一言が開くよ。連れて行く時は 近づいて「連れて行く」ボタンを押してね。図鑑の紹介からも 連れて行く／バイバイを 変えられるよ</li>
-        <li><b>はじめての子（チュートリアル）</b>：最初の1匹との出会いが そのままチュートリアルだよ。近づいて、気分に合わせて なでる／おやつ／あそぶ をしてあげよう。チュートリアルが終わると 最初の子は なかよし度100になって、はじめての相棒として 必ず連れて行くよ（2匹目からは 連れて行くかを自分で選べるよ）。最初の子の見た目は、はじめに 6つのプリセットから選んだ姿だよ（タイトル画面の せってい の「見た目」から いつでも変えられるよ）</li>
+        <li><b>はじめての子（チュートリアル）</b>：最初の1匹との出会いが そのままチュートリアルだよ。近づいて、気分に合わせて なでる／おやつ／あそぶ をしてあげよう。チュートリアルが終わると 最初の子は なかよし度100になって、はじめての相棒として 必ず連れて行くよ（2匹目からは 連れて行くかを自分で選べるよ）。最初の子の見た目は、はじめに 7つのプリセットから選んだ姿だよ（タイトル画面の せってい の「見た目」から いつでも変えられるよ）</li>
         <li><b>イベント</b>：遊んでいる間、イベントが発生するよ（画面の上に黄色いバナーが出る）。最初の1回はチュートリアルが終わって30秒後、2回目からは90秒ごとに来るよ。「○秒以内に ○○を探そう」「ながれぼしと一緒に写真を撮ろう（近くに来たら画面をタップ！）」「ミニむぎを5匹見つけよう」「うさ耳むぎを着地でキャッチ」「逃げる むぎ を追いかけて つかまえよう」など、ステージごとに内容が変わるよ。イベント中は特別な曲が流れるよ</li>
         <li><b>スキン</b>：イベントに成功すると、特別なスキン（被り物・グローブ・靴・リュック・ポシェット）が もらえるよ。ホームの「きせかえ」ページから、主人公に自由に着せたり外したりできるよ</li>
         <li><b>おわかれ</b>：連れている むぎ とは、ホームの「おわかれ」や、図鑑の画面の「お別れする」ボタンから お別れできるよ。お別れした むぎ は、仲間にしたステージのおうちへ帰るよ（また会いに行けるよ）</li>
@@ -3154,33 +3154,49 @@ function wakeAudio(){
 document.addEventListener("pointerdown", wakeAudio, true);
 document.addEventListener("touchend", wakeAudio, { capture:true, passive:true });
 /* 画面に戻った時の復帰処理（visibilitychange の visible／pageshow／
-   focus で共通）。AudioContext を resume し、BGMスケジューラが
-   止まっていたら回し直す。音楽を鳴らすかどうかは musicTick が
-   音楽設定（save.music）を見て判断するので、設定がオンなら
-   BGM は自動で鳴り直し、オフなら鳴らない */
+   focus で共通）。音楽を鳴らすかどうかは musicTick が音楽設定
+   （save.music）を見て判断するので、設定がオンなら BGM は自動で
+   鳴り直し、オフなら鳴らない。
+   【3回目の修正】復帰時は resume() 等の部分的な回復では やらず、
+   AudioContext ごと作り直して、現在の BGM を曲の頭から鳴らし直す。
+   resume だけでは iOS の無音化（state は "running" なのに時計が
+   凍っている等）から戻れないことが繰り返し起きたため。回復の試行は
+   2段構えにする：①復帰直後のこのフレームで作り直す。②ジェスチャの
+   外で作り直した新コンテキストは "suspended" で始まることがあるので
+   作り直し印（audioNeedsRebuild）を立てたままにし、次のタップ
+   （wakeAudio）でもジェスチャの中で作り直す。鳴り始めたことが時計の
+   進みで確認できたら印を下ろす（鳴っているのにタップのたびに作り
+   直して BGM が頭に戻る、を防ぐため） */
+let lastReturnRebuildAt = 0;
 function returnToForeground(){
   if(!AC) return;
   if(titleMusicArmed && !musicTimer) startMusic();
-  /* 隠れている間に割り込みを受けた印がある時は、resume だけでは
-     戻らない無音化に備えて、先に作り直してから起こす。作り直した
-     直後はジェスチャが無いため "suspended" で始まることがある。
-     その時は印を残し、次のタップ（wakeAudio）でジェスチャの中から
-     再度作り直して確実に起こす */
-  if(audioNeedsRebuild){ audioNeedsRebuild = false; rebuildAudio(); }
-  resumeAudio(true); nextStepAt = 0;
-  /* 復帰できたかを時計（currentTime）の進みで確かめる。"running" と
-     表示されていても時計が凍ったままなら無音のゾンビ状態なので、
-     その場合も作り直してもう一度試す（戻っても音が消えたまま、
-     への対策） */
-  const t0 = AC ? AC.currentTime : 0;
+  const nowR = Date.now();
+  /* visible／pageshow／focus は復帰時にほぼ同時に発火する。作り直しは
+     1回で十分なので、直近で作り直したばかりなら二重に行わない */
+  if(nowR - lastReturnRebuildAt > 900){
+    lastReturnRebuildAt = nowR;
+    rebuildAudio();
+    stepIdx = 0; nextStepAt = 0; // BGM は曲の頭から鳴らし直す
+    audioNeedsRebuild = true; // 次のタップでも作り直す（下で確認できたら下ろす）
+    if(AC && AC.state === "running") fadeInMaster();
+  }
+  /* 作り直しが効いたかを時計（currentTime）の進みで確かめる。
+     鳴っていれば印を下ろし、まだ無音なら もう一度作り直して
+     タップでの作り直しに託す */
+  const ctx = AC, t0 = AC ? AC.currentTime : 0;
   setTimeout(()=>{
     if(!AC || document.hidden) return;
-    if(AC.state !== "running" || AC.currentTime <= t0 + 0.01){
-      rebuildAudio();
-      audioNeedsRebuild = !AC || AC.state !== "running";
-      if(AC && AC.state === "running") fadeInMaster();
+    if(AC === ctx && AC.state === "running" && AC.currentTime > t0 + 0.01){
+      audioNeedsRebuild = false;
+      fadeInMaster();
+      return;
     }
-  }, 500);
+    rebuildAudio();
+    stepIdx = 0; nextStepAt = 0;
+    audioNeedsRebuild = !(AC && AC.state === "running");
+    if(AC && AC.state === "running") fadeInMaster();
+  }, 600);
 }
 document.addEventListener("visibilitychange", ()=>{
   if(document.hidden){
@@ -4001,6 +4017,21 @@ function drawMugiSprite(c, def, o){
   }
   c.fillStyle = "#f7cf5a"; c.beginPath(); c.arc(bend, -40.8, 1.9, 0, Math.PI * 2); c.fill();
   c.fillStyle = "rgba(255,255,255,0.65)"; c.beginPath(); c.arc(bend - 0.6, -41.4, 0.7, 0, Math.PI * 2); c.fill();
+  }
+  /* ちょんまげ（サムライ風プリセット専用）：お花の代わりに頭頂へ
+     黒い髷を描く。根元の小さな台座＋前へ折れて垂れる毛束＋先端の
+     丸みで、小さい画面でも「ちょんまげ」だと分かる形にする。
+     体の揺れ（sway）に合わせて少しだけ傾ける */
+  if(def.topknot && !silhouette){
+    const kb = sway * 0.35;
+    c.save(); c.translate(kb, 0); c.rotate(kb * 0.012);
+    c.fillStyle = "#2e2a33";
+    c.beginPath(); c.ellipse(0, -29.6, 3.6, 2.1, 0, 0, Math.PI * 2); c.fill(); // 根元の台座
+    c.beginPath(); c.ellipse(0, -32.6, 2.5, 2.9, 0, 0, Math.PI * 2); c.fill(); // 立ち上がる結い目
+    c.beginPath(); c.ellipse(3.1, -35.6, 5.6, 2.3, -0.42, 0, Math.PI * 2); c.fill(); // 前へ折れた毛束
+    c.fillStyle = "rgba(255,255,255,0.30)";
+    c.beginPath(); c.ellipse(2.2, -36.6, 2.6, 0.9, -0.42, 0, Math.PI * 2); c.fill(); // 毛束のツヤ
+    c.restore();
   }
   c.restore();
 }
@@ -7815,16 +7846,19 @@ function draw(dayFrac){
     }
   }
   // サーフ中の波紋：ボードの後方（進行方向の逆側）に残した航跡の輪。
-  // 輪は水面のその場所に残るので、進むほど後ろへ流れていく
+  // 輪は水面のその場所に残るので、進むほど後ろへ流れていく。
+  // 色は池の波紋・地面の波紋と同じ白っぽい水色に統一する：純白
+  // （255,255,255）は夕方ウォッシュや砂浜色の水面に重なると黄色く
+  // 見えてしまうため、他の波紋と同じ系統のわずかに青みのある白にする
   for(const rp of surfRipples){
     const p = rp.t / rp.life;
-    g.strokeStyle = "rgba(255,255,255," + ((1 - p) * 0.8) + ")"; g.lineWidth = 2.5;
+    g.strokeStyle = "rgba(240,250,255," + ((1 - p) * 0.8) + ")"; g.lineWidth = 2.5;
     g.beginPath(); g.ellipse(rp.x, rp.y, 11 + p * 30, (11 + p * 30) * 0.4, 0, 0, Math.PI * 2); g.stroke();
   }
   // 止まっている間だけ、ボードのすぐ下に小さな輪を出す
   if(player.onSurf && Math.hypot(player.vx || 0, player.vy || 0) < 26){
     const t = (gameTime * 0.5) % 1;
-    g.strokeStyle = "rgba(255,255,255," + ((1 - t) * 0.45) + ")"; g.lineWidth = 2;
+    g.strokeStyle = "rgba(240,250,255," + ((1 - t) * 0.45) + ")"; g.lineWidth = 2;
     g.beginPath(); g.ellipse(player.x, player.y + 15, 12 + t * 16, (12 + t * 16) * 0.4, 0, 0, Math.PI * 2); g.stroke();
   }
   // しのび足の波紋（足元）
@@ -8989,11 +9023,12 @@ function loop(ts){
     tutGuideWait += dt;
     const fe = entities.find(en=>en.def.id===TUTORIAL_ID);
     const arrived = !!fe && dist(player.x, player.y, fe.x, fe.y) <= 170;
-    /* 到着してからも すぐには始めず、少し落ち着いてから（約1.6秒）
-       ガイドを始める。連れて行った直後の流れが速すぎたための調整。
+    /* 到着してからも すぐには始めず、落ち着いてから（約2.8秒）
+       ガイドを始める。連れて行った直後の流れが速すぎたための調整で、
+       余韻がまだ足りないとの声を受けて 1.6秒→2.8秒に延ばした。
        到着が判定できない場合に備え、待ち時間の上限でも必ず始める */
     tutArriveWait = arrived ? tutArriveWait + dt : 0;
-    if((arrived && tutArriveWait >= 1.6) || tutGuideWait >= 6.0){
+    if((arrived && tutArriveWait >= 2.8) || tutGuideWait >= 6.0){
       tutGuidePending = false;
       tutArriveWait = 0;
       beginTutGuide();
@@ -9713,7 +9748,7 @@ const STORY_CALL_IDX = 3;
    出し分ける。三毛（元祖みけ）を選んだ時だけ「三毛がら」になり、
    それ以外は その見た目（模様・色・形）が特別な しるしだという文になる */
 function storyMarkPhrase(){
-  const marks = { muse: "まっさらクリーム", gensan: "三毛がら", milk: "やさしい2色", sakura: "ピンク一色", sora: "水色ボーダー", wata: "ふわふわ綿あめ形" };
+  const marks = { muse: "まっさらクリーム", gensan: "三毛がら", milk: "やさしい2色", sakura: "ピンク一色", sora: "水色ボーダー", wata: "ふわふわ綿あめ形", samurai: "りりしい ちょんまげ" };
   return marks[save.partnerLook || "gensan"] || "三毛がら";
 }
 function storyPages(){
@@ -10105,9 +10140,9 @@ $("nameDecideBtn").addEventListener("click", ()=>decideName($("museNameInput").v
 $("museNameInput").addEventListener("keydown", (e)=>{ if(e.key === "Enter"){ e.preventDefault(); decideName($("museNameInput").value); } });
 $("stepNameBack").addEventListener("click", ()=>goTitleStep(stepReturn ? 3 : 4));
 
-/* ================= 相棒の見た目（6択プリセット） =================
+/* ================= 相棒の見た目（7択プリセット） =================
    お名前を決めたら、最初の相棒（id="mugi"、表示名は登録ネーム）の
-   見た目を 6つのプリセットから選ぶ。自由カスタムはしない：
+   見た目を 7つのプリセットから選ぶ。自由カスタムはしない：
    どの子を選んでも可愛くなるよう、模様・形・付属（お花）を
    セットで用意したものだけを出す。
    選んだ見た目は相棒の実データ（MUGIS の "mugi"）に反映するので、
@@ -10127,9 +10162,14 @@ const PARTNER_LOOKS = [
   { id:"sora", name:"そらボーダー", sub:"水色ボーダー・黄色のお花", varietyLabel:"ボーダー",
     base:"#fdf6ec", patchA:"#5ab0e8", patchB:"#3a7bd5", flower:"#f7cf5a", pattern:"border", shape:"normal" },
   { id:"wata", name:"わたあめ", sub:"綿あめ形・ピンクのお花", varietyLabel:"綿あめ形",
-    base:"#fdf0f6", patchA:"#fbc2d6", patchB:"#c9e4f6", flower:"#f78fb8", pattern:"calico", shape:"cotton" }
+    base:"#fdf0f6", patchA:"#fbc2d6", patchB:"#c9e4f6", flower:"#f78fb8", pattern:"calico", shape:"cotton" },
+  /* ちょんまげ（サムライ風）：Muse のまっさらクリームの体に、
+     お花の代わりに頭頂の ちょんまげ（topknot）が目印。体の色は
+     Muse と同じにして「ちょんまげの Muse」だと一目で分かるようにする */
+  { id:"samurai", name:"ちょんまげ", sub:"サムライ風・お花なし", varietyLabel:"ちょんまげ",
+    base:"#f6eeda", patchA:"#f6eeda", patchB:"#f6eeda", flower:"#f6eeda", pattern:"solid", shape:"normal", noFlower:true, topknot:true }
 ];
-const LOOK_KEYS = ["base", "patchA", "patchB", "flower", "pattern", "shape", "varietyLabel", "noFlower"];
+const LOOK_KEYS = ["base", "patchA", "patchB", "flower", "pattern", "shape", "varietyLabel", "noFlower", "topknot"];
 function partnerLook(){ return PARTNER_LOOKS.find(l=>l.id === save.partnerLook) || PARTNER_LOOKS[0]; }
 function applyPartnerLook(){
   const def = MUGIS.find(m=>m.id === PARTNER_ID); if(!def) return;
